@@ -2,6 +2,28 @@
   "extends": "./tsconfig.base.json",
   "compileOnSave": false,
   "files": [],
-  "references": [],
+  "references": [
+    {
+      "path": "./apps/lib-infrastructure/libs/service-discovery-client"
+    },
+    {
+      "path": "./apps/lib-infrastructure/libs/health"
+    },
+    {
+      "path": "./apps/lib-infrastructure/libs/core"
+    },
+    {
+      "path": "./apps/lib-infrastructure/libs/rabbitmq"
+    },
+    {
+      "path": "./apps/lib-infrastructure/libs/database"
+    },
+    {
+      "path": "./apps/lib-infrastructure/libs/keycloak"
+    },
+    {
+      "path": "./apps/lib-infrastructure/libs/redis"
+    }
+  ],
   "compilerOptions": {}
 }

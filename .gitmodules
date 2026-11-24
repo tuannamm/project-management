@@ -20,3 +20,6 @@
 [submodule "apps/w-identity"]
 	path = apps/w-identity
 	url = https://github.com/tuannamm/w-identity.git
+[submodule "apps/w-authorization"]
+	path = apps/w-authorization
+	url = https://github.com/tuannamm/w-authorization.git

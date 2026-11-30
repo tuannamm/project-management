@@ -44,5 +44,13 @@
     "app": "apps/w-identity",
     "docs": "documents/outbox",
     "tagline": "Dual write · Relay · At-least-once · Ôn phỏng vấn"
+  },
+  {
+    "id": "resource-management",
+    "name": "Resource Management",
+    "app": "apps/w-resource-management",
+    "docs": "../../knowledge-base/projects/resource-management/documents",
+    "tagline": "Phân quyền hai lớp · Aggregate · Concurrency · Timesheet · Ôn phỏng vấn",
+    "category": "Kiến trúc hệ thống"
   }
 ]

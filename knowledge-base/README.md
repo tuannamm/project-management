@@ -47,6 +47,12 @@ Thông số (thời hạn token, tên cookie, mã lỗi) được đo bằng scr
 Mục `#outbox` là sổ tay về Transactional Outbox: dual write, cấu trúc outbox và transaction trên MongoDB, relay (claim bằng lease, publisher confirm), at-least-once và inbox idempotent, thứ tự/retry/poison message, polling so với change stream, vận hành, và cách nói khi phỏng vấn (có sơ đồ `outbox-flow.svg` và mô phỏng tương tác ở trang Tổng quan).
 Đây là tài liệu thiết kế: dự án chưa cài outbox và code ví dụ chưa chạy thử. Nguồn đặt trong `apps/w-identity/documents/outbox/`; template ở `knowledge-base/projects/outbox/template.html`; đánh dấu ôn tập dùng khóa `outbox-practice-marks`.
 
+## Resource Management
+
+Mục `#resource-management` là sổ tay thiết kế của worker `w-resource-management` (dự án, thành viên, task, time entry, timesheet tuần), gồm 8 bài (0–7): hai lớp phân quyền, tin gateway so với phòng thủ nhiều lớp, aggregate (Project nhúng members, Task tách riêng), counter `$inc`, optimistic concurrency và idempotency key, state machine và khoá timesheet suy ra (kèm race được chấp nhận), tuần/múi giờ, và vì sao chưa có sự kiện (outbox); kèm 21 câu luyện tập và 8 slide.
+Đây là tài liệu thiết kế theo CONTRACT; code ví dụ là minh họa. Nguồn đặt trong `knowledge-base/projects/resource-management/documents/` (`PLAN.md` có quyết định D1–D12, các pha P0–P5 và phụ lục CONTRACT); đánh dấu ôn tập dùng khóa `resource-practice-marks`.
+Sinh lại: `node knowledge-base/build-handbook.mjs resource-management knowledge-base/projects/resource-management/documents`, rồi `node knowledge-base/build.mjs --no-rebuild` (cần gói `marked` cài tạm).
+
 ## Thêm project mới
 
 1. Trong `apps/<project>/`: viết `documents/KNOWLEDGE.md`, `INTERVIEW-QUESTIONS.md`, `SLIDES.md`

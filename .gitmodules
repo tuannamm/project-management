@@ -4,10 +4,6 @@
 [submodule "u-project-management"]
 	path = apps/u-project-management
 	url = https://github.com/tuannamm/u-project-management.git
-[submodule "apps/keycloakify"]
-	path = apps/keycloakify
-	url = https://github.com/keycloakify/keycloakify.git
-
 [submodule "apps/api-gateway"]
 	path = apps/api-gateway
 	url = https://github.com/tuannamm/api-gateway.git

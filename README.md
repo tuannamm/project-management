@@ -12,7 +12,7 @@
 
 Cài dependency ở root: `npm ci --legacy-peer-deps`.
 
-`workspaces` trong `package.json` liệt kê **tường minh** từng app (không dùng `apps/*`). App mới trong `apps/` phải được thêm thủ công vào `workspaces`. `apps/keycloakify` (submodule upstream) cố ý không nằm trong workspaces: `keycloak-theme` dùng gói `keycloakify` từ registry.
+`workspaces` trong `package.json` liệt kê **tường minh** từng app (không dùng `apps/*`). App mới trong `apps/` phải được thêm thủ công vào `workspaces`. `apps/keycloak-theme` dùng gói `keycloakify` từ npm registry.
 
 ## Generate a library
 

@@ -26,8 +26,9 @@ Ví dụ quán ăn và hai sơ đồ minh họa nằm ở bài 0–1. Luyện c�
 
 ## Domain-Driven Design
 
-Mục `#ddd` là sổ tay riêng, tách khỏi Clean Architecture: 8 bài (Strategic, Tactical, ví dụ nhà hàng, anemic model/Event Storming, DDD ở w-identity), câu hỏi, thuật ngữ và slide.
-Nguồn đặt trong `apps/w-identity/documents/ddd/` (cùng định dạng, kèm `ddd-restaurant-contexts.svg`); template ở `knowledge-base/projects/ddd/template.html`; đánh dấu ôn tập dùng khóa `ddd-practice-marks`, nên tiến độ cũ của các câu DDD từng nằm trong Clean Architecture không được chuyển sang.
+Mục `#ddd` là sổ tay riêng, tách khỏi Clean Architecture, gồm 17 bài (0–16) chia 4 phần: Strategic Design (ngôn ngữ chung, bounded context, subdomain/distillation, đủ 9 pattern của context map), Tactical Design có code TypeScript minh họa (entity/value object, aggregate với 4 quy tắc của Vernon và optimistic locking, các loại service/specification, domain event và outbox, repository/factory/unit of work), Thực hành (Event Storming, Transaction Script và anemic model, ví dụ nhà hàng làm trọn vẹn), So sánh và áp dụng (bài 13 so sánh DDD với Clean Architecture, bài 14 về CQRS/Event Sourcing/Microservices, bài 15 về Hexagonal/Onion, bài 16 phân tích User/Role/UserRole ở w-identity kèm race condition của `DeleteRoleHandler`).
+Code TypeScript ở bài 5–15 là minh họa, chưa chạy thử; phần "đề xuất" ở bài 16 chưa triển khai.
+Nguồn đặt trong `apps/w-identity/documents/ddd/` (cùng định dạng, kèm `ddd-restaurant-contexts.svg`, `ddd-context-map.svg`, `ddd-clean-mapping.svg`); template ở `knowledge-base/projects/ddd/template.html`; đánh dấu ôn tập dùng khóa `ddd-practice-marks`, nên tiến độ cũ của các câu DDD từng nằm trong Clean Architecture không được chuyển sang.
 Dự án này đăng ký trong `projects.json` với thêm trường `docs` (`documents/ddd`) để builder biết đọc thư mục nào.
 Sinh lại các sổ tay của w-identity (clean-architecture, ddd, authz, oidc): `npm exec nx run w-identity:docs:knowledge` (hoặc `npm run docs:knowledge` trong `apps/w-identity`); sinh lại toàn bộ bằng lệnh build ở trên.
 
@@ -46,6 +47,29 @@ Thông số (thời hạn token, tên cookie, mã lỗi) được đo bằng scr
 
 Mục `#outbox` là sổ tay về Transactional Outbox: dual write, cấu trúc outbox và transaction trên MongoDB, relay (claim bằng lease, publisher confirm), at-least-once và inbox idempotent, thứ tự/retry/poison message, polling so với change stream, vận hành, và cách nói khi phỏng vấn (có sơ đồ `outbox-flow.svg` và mô phỏng tương tác ở trang Tổng quan).
 Đây là tài liệu thiết kế: dự án chưa cài outbox và code ví dụ chưa chạy thử. Nguồn đặt trong `apps/w-identity/documents/outbox/`; template ở `knowledge-base/projects/outbox/template.html`; đánh dấu ôn tập dùng khóa `outbox-practice-marks`.
+
+## RabbitMQ
+
+Mục `#rabbitmq` là sổ tay học RabbitMQ từ nền tảng, gồm 15 bài (0–14): vì sao cần broker, connection và channel, exchange và binding, queue, ack và prefetch, ba chặng không mất message, at-least-once và idempotent, DLX và retry, thứ tự, patterns, vận hành, cluster và quorum queue, so sánh với Kafka, và cách nói khi phỏng vấn (có sơ đồ `rabbitmq-routing.svg`).
+Đây là tài liệu lý thuyết tổng quát, không mô tả code của `@lib-infrastructure/rabbitmq`; code `amqplib` chỉ để minh họa và chưa chạy thử. Nguồn đặt trong `apps/w-identity/documents/rabbitmq/`; template ở `knowledge-base/projects/rabbitmq/template.html`; đánh dấu ôn tập dùng khóa `rabbitmq-practice-marks`.
+
+## Saga Pattern
+
+Mục `#saga` là sổ tay về Saga Pattern, gồm 12 bài (0–11): giao dịch phân tán và vì sao không dùng 2PC, choreography và orchestration (sơ đồ `saga-styles.svg`), ba loại bước (compensatable, pivot, retriable), thiết kế compensating transaction, thiếu isolation và 6 countermeasure, độ tin cậy (outbox, idempotent, retry, timeout), state machine (sơ đồ `saga-state-machine.svg`), code orchestrator bằng NestJS TCP, saga tạo project kèm Keycloak, công cụ (Temporal, Camunda, Step Functions…), và cách nói khi phỏng vấn.
+Đây là tài liệu thiết kế: dự án chưa cài saga, code chưa chạy thử, saga tạo project ở bài 9 là đề xuất. Nguồn đặt trong `knowledge-base/projects/w-identity/documents/saga/`; template ở `knowledge-base/projects/saga/template.html`; đánh dấu ôn tập dùng khóa `saga-practice-marks`.
+Sinh lại sổ tay này: `node knowledge-base/build-handbook.mjs saga knowledge-base/projects/w-identity/documents/saga`, rồi `node knowledge-base/build.mjs --no-rebuild`. `build-handbook.mjs` là builder chung (tham số `<id> <thư mục docs>`, tự nhúng ảnh `./*.svg` dạng base64), dùng được cho các sổ tay khác có cùng định dạng markdown.
+
+## OOP
+
+Mục `#oop` là sổ tay độc lập về lập trình hướng đối tượng, gồm 14 bài (0–13): bốn trụ cột, composition so với inheritance, quan hệ giữa các lớp, SOLID (tóm tắt, bản đầy đủ ở `#solid`), coupling/cohesion, design pattern, OOP trong TypeScript/JavaScript, anti-pattern và OOP so với FP, cách nói khi phỏng vấn; kèm 48 câu luyện tập và 15 slide.
+Đây là tài liệu lý thuyết tổng quát, không mô tả code dự án; code TypeScript chưa chạy thử. Nguồn đặt trong `knowledge-base/projects/oop/documents/`; template ở `knowledge-base/projects/oop/template.html`; đánh dấu ôn tập dùng khóa `oop-practice-marks`.
+Sinh lại: `node knowledge-base/build-handbook.mjs oop knowledge-base/projects/oop/documents`, rồi `node knowledge-base/build.mjs --no-rebuild` (builder cần gói `marked`, repo chưa khai báo nên phải cài tạm).
+
+## SOLID
+
+Mục `#solid` là sổ tay độc lập, tách ra từ bài 8 của `#oop` (bài đó nay chỉ còn bản tóm tắt), gồm 11 bài (0–10): SOLID trong 60 giây, từng nguyên tắc SRP/OCP/LSP/ISP/DIP kèm ví dụ vi phạm và cách sửa, bài refactor `OrderService` xuyên suốt, liên hệ với design pattern và kiến trúc (Clean Architecture/Hexagonal), SOLID trong TypeScript/NestJS (token DI), khi nào không áp dụng, và cách nói khi phỏng vấn; kèm 37 câu luyện tập và 13 slide.
+Đây là tài liệu lý thuyết tổng quát; code TypeScript chưa chạy thử. Nguồn đặt trong `knowledge-base/projects/solid/documents/`; template ở `knowledge-base/projects/solid/template.html`; đánh dấu ôn tập dùng khóa `solid-practice-marks`.
+Sinh lại: `node knowledge-base/build-handbook.mjs solid knowledge-base/projects/solid/documents`, rồi `node knowledge-base/build.mjs --no-rebuild`.
 
 ## Resource Management
 

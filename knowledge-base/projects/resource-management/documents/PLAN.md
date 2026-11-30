@@ -165,7 +165,7 @@ Notation: P = caller is PM of the project, M = caller is a member, part = P or M
 MA = has projects:manage-all, RA = has projects:read-all.
 
 ### Identity directory (w-identity)
-| GET /directory/users?search&ids&page&limit | identity.directory.list | [] (no forward flag) | any authenticated user; only ENABLED users; `ids` repeatable (≤100) returns exactly those found, no paging; `search` matches username/first/last/email (case-insensitive). -> Paged<DirectoryUser> |
+| GET /directory/users?search&ids&page&limit | identity.directory.list | [] (no forward flag) | any authenticated user; chỉ user NGƯỜI THẬT đang enabled — loại service account của Keycloak (`serviceAccountClientId` / username `service-account-*`) khỏi `items` và `total`; quét theo lô 100 vì Keycloak không lọc phía server (O(N)); `ids` repeatable (≤100) returns exactly those found, no paging; `search` matches username/first/last/email (case-insensitive). -> Paged<DirectoryUser> |
 
 ### Projects
 | method path | operationId | perms | rule / notes | 2xx |

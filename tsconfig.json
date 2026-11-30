@@ -23,6 +23,9 @@
     },
     {
       "path": "./apps/lib-infrastructure/libs/redis"
+    },
+    {
+      "path": "./apps/lib-infrastructure/libs/gateway-rpc"
     }
   ],
   "compilerOptions": {}

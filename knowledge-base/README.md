@@ -77,6 +77,12 @@ Mục `#resource-management` là sổ tay thiết kế của worker `w-resource-
 Đây là tài liệu thiết kế theo CONTRACT; code ví dụ là minh họa. Nguồn đặt trong `knowledge-base/projects/resource-management/documents/` (`PLAN.md` có quyết định D1–D12, các pha P0–P5 và phụ lục CONTRACT); đánh dấu ôn tập dùng khóa `resource-practice-marks`.
 Sinh lại: `node knowledge-base/build-handbook.mjs resource-management knowledge-base/projects/resource-management/documents`, rồi `node knowledge-base/build.mjs --no-rebuild` (cần gói `marked` cài tạm).
 
+## Pagination
+
+Mục `#pagination` là sổ tay học tập và thiết kế phân trang dùng chung (keyset + bản ghi neo) đã triển khai trên `@lib-infrastructure/pagination`, `@lib-infrastructure/database`, `@lib-infrastructure/gateway-rpc`, `api-gateway` và `w-resource-management`, gồm 9 bài (0–8): so sánh offset/keyset/range, chiến lược đếm tổng (D5), quy tắc index ESR + partial index + `$or` `SORT_MERGE` (bao gồm ngưỡng 32 dự án ở `/me/tasks`), cơ chế seek `(field, _id)` và `before`, bản ghi neo (`anchor`) + fallback trang rỗng + bất biến cursor, ràng buộc phạm vi cursor (D9: `spec.name` + `routeScope`) và giới hạn độ dài theo spec, các bẫy khi sort (`_id`, `null`, collation tiếng Việt) và phạm vi search (D7), kết quả đo P0→P5 trên 2,26 triệu bản ghi, và hướng dẫn thêm danh sách phân trang mới; kèm 19 câu luyện tập và 9 slide.
+Nguồn đặt trong `knowledge-base/projects/pagination/documents/` (`PLAN.md`, `KNOWLEDGE.md`, `HOW-TO.md`, `INTERVIEW-QUESTIONS.md`, `SLIDES.md`); template ở `knowledge-base/projects/pagination/template.html`; đánh dấu ôn tập dùng khóa `pagination-practice-marks`.
+Sinh lại: `node knowledge-base/build-handbook.mjs pagination knowledge-base/projects/pagination/documents`, rồi `node knowledge-base/build.mjs --no-rebuild`.
+
 ## Thêm project mới
 
 1. Trong `apps/<project>/`: viết `documents/KNOWLEDGE.md`, `INTERVIEW-QUESTIONS.md`, `SLIDES.md`

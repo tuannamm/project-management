@@ -91,5 +91,13 @@
     "docs": "../../knowledge-base/projects/resource-management/documents",
     "tagline": "Phân quyền hai lớp · Aggregate · Concurrency · Timesheet · Ôn phỏng vấn",
     "category": "Kiến trúc hệ thống"
+  },
+  {
+    "id": "pagination",
+    "name": "Pagination",
+    "app": "knowledge-base/projects/pagination",
+    "docs": "documents",
+    "tagline": "Keyset · Anchor · ESR Index · Cursor Invariant · Benchmark P0→P5",
+    "category": "Kiến trúc hệ thống"
   }
 ]

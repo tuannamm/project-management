@@ -32,6 +32,9 @@
     },
     {
       "path": "./apps/lib-infrastructure/libs/jest-preset"
+    },
+    {
+      "path": "./apps/lib-infrastructure/libs/events"
     }
   ],
   "compilerOptions": {}

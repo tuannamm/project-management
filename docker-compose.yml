@@ -26,13 +26,53 @@ services:
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:-admin}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-admin123}
+      MONGO_REPLICA_KEY: ${MONGO_REPLICA_KEY:-cHJvamVjdC1tYW5hZ2VtZW50LWRldi1yZXBsaWNhLXNldC1rZXk=}
+      MONGO_REPLICA_HOST: ${MONGO_REPLICA_HOST:-mongodb:27017}
+    entrypoint:
+      - /bin/bash
+      - -c
+      - |
+        set -euo pipefail
+        printf '%s\n' "$$MONGO_REPLICA_KEY" > /tmp/mongo-keyfile
+        chmod 400 /tmp/mongo-keyfile
+        chown mongodb:mongodb /tmp/mongo-keyfile
+        (
+          until mongosh --quiet \
+            -u "$$MONGO_INITDB_ROOT_USERNAME" \
+            -p "$$MONGO_INITDB_ROOT_PASSWORD" \
+            --authenticationDatabase admin \
+            --eval "
+              const opts = db.adminCommand({ getCmdLineOpts: 1 });
+              const repl = opts.parsed?.replication;
+              if ((repl?.replSet || repl?.replSetName) !== 'rs0') quit(2);
+              try {
+                if (rs.status().ok === 1) quit(0);
+              } catch (e) {
+                if (e.codeName === 'NotYetInitialized' || e.code === 94) {
+                  rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: process.env.MONGO_REPLICA_HOST || 'mongodb:27017' }] });
+                  quit(0);
+                }
+                throw e;
+              }
+              quit(1);
+            " >/dev/null 2>&1; do
+            sleep 1
+          done
+        ) &
+        exec docker-entrypoint.sh mongod --replSet rs0 --bind_ip_all --keyFile /tmp/mongo-keyfile
     volumes:
       - mongodb_data:/data/db
     healthcheck:
-      test: ['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping').ok"]
-      interval: 10s
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet -u "$$MONGO_INITDB_ROOT_USERNAME" -p "$$MONGO_INITDB_ROOT_PASSWORD"
+          --authenticationDatabase admin
+          --eval "const h = db.hello(); quit(h.isWritablePrimary && h.setName === 'rs0' ? 0 : 1)"
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 15
+      start_period: 5s
     networks:
       - pm-network
 

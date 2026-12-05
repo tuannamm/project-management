@@ -29,6 +29,9 @@
     },
     {
       "path": "./apps/lib-infrastructure/libs/pagination"
+    },
+    {
+      "path": "./apps/lib-infrastructure/libs/jest-preset"
     }
   ],
   "compilerOptions": {}

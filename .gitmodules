@@ -13,6 +13,9 @@
 [submodule "apps/service-discovery"]
 	path = apps/service-discovery
 	url = https://github.com/tuannamm/service-discovery.git
+[submodule "apps/w-activity-log"]
+	path = apps/w-activity-log
+	url = https://github.com/tuannamm/w-activity-log.git
 [submodule "apps/w-identity"]
 	path = apps/w-identity
 	url = https://github.com/tuannamm/w-identity.git

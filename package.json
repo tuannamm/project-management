@@ -25,6 +25,7 @@
     "apps/lib-infrastructure",
     "apps/service-discovery",
     "apps/u-project-management",
+    "apps/w-activity-log",
     "apps/w-authorization",
     "apps/w-identity",
     "apps/w-resource-management",

@@ -25,3 +25,6 @@
 [submodule "apps/w-resource-management"]
 	path = apps/w-resource-management
 	url = https://github.com/tuannamm/w-resource-management.git
+[submodule "apps/w-manage-approval"]
+	path = apps/w-manage-approval
+	url = https://github.com/tuannamm/w-manage-approval.git

@@ -54,7 +54,13 @@ describe('BT5 full-stack E2E: project timesheets, review audit, budget reservati
       withActivityLog: true,
       suite: 'budget-timesheet-e2e',
     });
-    for (const actor of ['senior', 'senior2', 'memberA', 'memberB', 'memberC'] as const) {
+    for (const actor of [
+      'senior',
+      'senior2',
+      'memberA',
+      'memberB',
+      'memberC',
+    ] as const) {
       await stack.request('GET', '/me', actor);
     }
   }, 180_000);
@@ -89,7 +95,9 @@ describe('BT5 full-stack E2E: project timesheets, review audit, budget reservati
       reservedMinutes: 0,
     });
     const listBefore = await request('GET', '/projects?limit=20', 'senior');
-    expect(listBefore.items.find((item: any) => item.id === project.id)).toMatchObject({
+    expect(
+      listBefore.items.find((item: any) => item.id === project.id),
+    ).toMatchObject({
       budgetMinutes: 180,
       consumedMinutes: 0,
       reservedMinutes: 0,
@@ -126,19 +134,29 @@ describe('BT5 full-stack E2E: project timesheets, review audit, budget reservati
     );
 
     // 400 on 10 min and missing taskId
-    const badDuration = await rawRequest('POST', '/me/time-entries', 'memberB', {
-      projectId: project.id,
-      taskId: task1.id,
-      workDate: w1,
-      durationMinutes: 10,
-    });
+    const badDuration = await rawRequest(
+      'POST',
+      '/me/time-entries',
+      'memberB',
+      {
+        projectId: project.id,
+        taskId: task1.id,
+        workDate: w1,
+        durationMinutes: 10,
+      },
+    );
     expect(badDuration.statusCode).toBe(400);
 
-    const missingTask = await rawRequest('POST', '/me/time-entries', 'memberB', {
-      projectId: project.id,
-      workDate: w1,
-      durationMinutes: 30,
-    });
+    const missingTask = await rawRequest(
+      'POST',
+      '/me/time-entries',
+      'memberB',
+      {
+        projectId: project.id,
+        workDate: w1,
+        durationMinutes: 30,
+      },
+    );
     expect(missingTask.statusCode).toBe(400);
 
     // Valid quarter-hour entries across members
@@ -178,11 +196,11 @@ describe('BT5 full-stack E2E: project timesheets, review audit, budget reservati
       },
       201,
     );
-    expect([e1.durationMinutes, e2.durationMinutes, e3.durationMinutes]).toEqual([
-      60,
-      45,
-      30,
-    ]);
+    expect([
+      e1.durationMinutes,
+      e2.durationMinutes,
+      e3.durationMinutes,
+    ]).toEqual([60, 45, 30]);
 
     const virtual = await request(
       'GET',
@@ -285,7 +303,8 @@ describe('BT5 full-stack E2E: project timesheets, review audit, budget reservati
     expect(detailBefore.status).toBe('submitted');
     expect(detailBefore.entries).toHaveLength(3);
     for (const row of detailBefore.entries) {
-      expect(row.adjustments).toEqual([]);
+      expect(row.approval).toBeNull();
+      expect(row.editedBySm).toBe(false);
     }
 
     const impactBefore = await request(
@@ -294,6 +313,11 @@ describe('BT5 full-stack E2E: project timesheets, review audit, budget reservati
       'senior',
     );
     expect(impactBefore).toEqual({
+      deltaMinutes: 135,
+      unapprovedMinutes: 135,
+      approvedMinutes: 0,
+      currentApprovedMinutes: 0,
+      approvedDeltaMinutes: 0,
       timesheetId: submitted.id,
       projectId: project.id,
       budgetMinutes: 180,
@@ -358,14 +382,8 @@ describe('BT5 full-stack E2E: project timesheets, review audit, budget reservati
       durationMinutes: 60,
       note: 'SM review add',
     });
-    expect(addResult.entry.adjustments).toEqual([
-      {
-        by: users.senior.id,
-        at: expect.any(String),
-        kind: 'created',
-      },
-    ]);
-    expect(addResult.budgetImpact).toEqual({
+    expect(addResult.entry).toMatchObject({ addedBySm: true, original: null });
+    expect(addResult.budgetImpact).toMatchObject({
       timesheetId: submitted.id,
       projectId: project.id,
       budgetMinutes: 180,
@@ -391,20 +409,10 @@ describe('BT5 full-stack E2E: project timesheets, review audit, budget reservati
       durationMinutes: 90,
       note: 'SM adjusted',
     });
-    expect(updateResult.entry.adjustments).toEqual([
-      {
-        by: users.senior.id,
-        at: expect.any(String),
-        kind: 'updated',
-        before: {
-          userId: users.memberB.id,
-          taskId: task1.id,
-          workDate: w1,
-          durationMinutes: 60,
-          billable: false,
-        },
-      },
-    ]);
+    expect(updateResult.entry).toMatchObject({
+      editedBySm: true,
+      original: { taskId: task1.id, workDate: w1, durationMinutes: 60 },
+    });
     expect(updateResult.budgetImpact).toMatchObject({
       requestedMinutes: 225,
       shortfallMinutes: 45,
@@ -422,20 +430,14 @@ describe('BT5 full-stack E2E: project timesheets, review audit, budget reservati
       deletedBy: users.senior.id,
     });
     expect(deleteResult.entry.deletedAt).toBeTruthy();
-    expect(deleteResult.entry.adjustments).toEqual([
-      {
-        by: users.senior.id,
-        at: expect.any(String),
-        kind: 'deleted',
-        before: {
-          userId: users.memberC.id,
-          taskId: task1.id,
-          workDate: addDays(w1, 2),
-          durationMinutes: 30,
-          billable: false,
-        },
+    expect(deleteResult.entry).toMatchObject({
+      editedBySm: true,
+      original: {
+        taskId: task1.id,
+        workDate: addDays(w1, 2),
+        durationMinutes: 30,
       },
-    ]);
+    });
     expect(deleteResult.budgetImpact).toMatchObject({
       requestedMinutes: 195,
       shortfallMinutes: 15,
@@ -449,7 +451,9 @@ describe('BT5 full-stack E2E: project timesheets, review audit, budget reservati
     );
     expect(detailAfterEdits.totalMinutes).toBe(195);
     expect(detailAfterEdits.entries).toHaveLength(4);
-    const deletedRow = detailAfterEdits.entries.find((r: any) => r.id === e3.id);
+    const deletedRow = detailAfterEdits.entries.find(
+      (r: any) => r.id === e3.id,
+    );
     expect(deletedRow.deletedAt).toBeTruthy();
     expect(deletedRow.deletedBy).toBe(users.senior.id);
 
@@ -538,7 +542,9 @@ describe('BT5 full-stack E2E: project timesheets, review audit, budget reservati
       reservedMinutes: 0,
     });
     const listAfter = await request('GET', '/projects?limit=20', 'senior');
-    expect(listAfter.items.find((item: any) => item.id === project.id)).toMatchObject({
+    expect(
+      listAfter.items.find((item: any) => item.id === project.id),
+    ).toMatchObject({
       budgetMinutes: 180,
       consumedMinutes: 165,
       reservedMinutes: 0,
@@ -547,7 +553,12 @@ describe('BT5 full-stack E2E: project timesheets, review audit, budget reservati
     // Scenario 7: Activity log records timesheet.submitted and approval_request.approved
     const expectedLabel = `Timesheet ${project.name} tuần ${w1}`;
     const activities = await eventually(
-      () => request('GET', `/projects/${project.id}/activities?limit=20`, 'memberA'),
+      () =>
+        request(
+          'GET',
+          `/projects/${project.id}/activities?limit=20`,
+          'memberA',
+        ),
       (page: any) =>
         page.items.some(
           (entry: any) =>
@@ -624,14 +635,24 @@ describe('BT5 full-stack E2E: project timesheets, review audit, budget reservati
       'POST',
       '/me/time-entries',
       'memberB',
-      { projectId: project.id, taskId: task.id, workDate: wA, durationMinutes: 90 },
+      {
+        projectId: project.id,
+        taskId: task.id,
+        workDate: wA,
+        durationMinutes: 90,
+      },
       201,
     );
     await request(
       'POST',
       '/me/time-entries',
       'memberB',
-      { projectId: project.id, taskId: task.id, workDate: wB, durationMinutes: 90 },
+      {
+        projectId: project.id,
+        taskId: task.id,
+        workDate: wB,
+        durationMinutes: 90,
+      },
       201,
     );
 
@@ -664,8 +685,12 @@ describe('BT5 full-stack E2E: project timesheets, review audit, budget reservati
     );
 
     const [resA, resB] = await Promise.all([
-      rawRequest('POST', `/approvals/${reqA.id}/approve`, 'senior', { note: 'SM1' }),
-      rawRequest('POST', `/approvals/${reqB.id}/approve`, 'senior2', { note: 'SM2' }),
+      rawRequest('POST', `/approvals/${reqA.id}/approve`, 'senior', {
+        note: 'SM1',
+      }),
+      rawRequest('POST', `/approvals/${reqB.id}/approve`, 'senior2', {
+        note: 'SM2',
+      }),
     ]);
 
     const outcomes = [
@@ -706,7 +731,9 @@ describe('BT5 full-stack E2E: project timesheets, review audit, budget reservati
       reservedMinutes: 0,
     });
     const listPage = await request('GET', '/projects?limit=20', 'senior');
-    expect(listPage.items.find((item: any) => item.id === project.id)).toMatchObject({
+    expect(
+      listPage.items.find((item: any) => item.id === project.id),
+    ).toMatchObject({
       budgetMinutes: 120,
       consumedMinutes: 90,
       reservedMinutes: 0,
@@ -748,7 +775,12 @@ describe('BT5 full-stack E2E: project timesheets, review audit, budget reservati
       'POST',
       '/me/time-entries',
       'memberB',
-      { projectId: project.id, taskId: task.id, workDate: w5, durationMinutes: 90 },
+      {
+        projectId: project.id,
+        taskId: task.id,
+        workDate: w5,
+        durationMinutes: 90,
+      },
       201,
     );
     const submitted = await request(
@@ -908,7 +940,12 @@ describe('BT5 full-stack E2E: project timesheets, review audit, budget reservati
       'POST',
       '/me/time-entries',
       'memberB',
-      { projectId: project.id, taskId: task.id, workDate: w6, durationMinutes: 600 },
+      {
+        projectId: project.id,
+        taskId: task.id,
+        workDate: w6,
+        durationMinutes: 600,
+      },
       201,
     );
     const submitted = await request(
@@ -923,6 +960,11 @@ describe('BT5 full-stack E2E: project timesheets, review audit, budget reservati
       'senior',
     );
     expect(impact).toEqual({
+      deltaMinutes: 600,
+      unapprovedMinutes: 600,
+      approvedMinutes: 0,
+      currentApprovedMinutes: 0,
+      approvedDeltaMinutes: 0,
       timesheetId: submitted.id,
       projectId: project.id,
       budgetMinutes: null,
@@ -960,7 +1002,9 @@ describe('BT5 full-stack E2E: project timesheets, review audit, budget reservati
       reservedMinutes: 0,
     });
     const listPage = await request('GET', '/projects?limit=20', 'senior');
-    expect(listPage.items.find((item: any) => item.id === project.id)).toMatchObject({
+    expect(
+      listPage.items.find((item: any) => item.id === project.id),
+    ).toMatchObject({
       budgetMinutes: null,
       consumedMinutes: 600,
       reservedMinutes: 0,
@@ -1040,14 +1084,24 @@ describe('BT5 full-stack E2E: project timesheets, review audit, budget reservati
       'POST',
       '/me/time-entries',
       'memberB',
-      { projectId: project.id, taskId: t8.id, workDate: w8, durationMinutes: 60 },
+      {
+        projectId: project.id,
+        taskId: t8.id,
+        workDate: w8,
+        durationMinutes: 60,
+      },
       201,
     );
     const ePm = await request(
       'POST',
       '/me/time-entries',
       'memberC',
-      { projectId: project.id, taskId: t8.id, workDate: addDays(w8, 1), durationMinutes: 45 },
+      {
+        projectId: project.id,
+        taskId: t8.id,
+        workDate: addDays(w8, 1),
+        durationMinutes: 45,
+      },
       201,
     );
     const s8 = await request(
@@ -1063,9 +1117,14 @@ describe('BT5 full-stack E2E: project timesheets, review audit, budget reservati
       Boolean,
       'Scenario 8 approval request',
     );
-    await request('PATCH', `/timesheets/${s8.id}/entries/${eMember.id}`, 'senior', {
-      durationMinutes: 90,
-    });
+    await request(
+      'PATCH',
+      `/timesheets/${s8.id}/entries/${eMember.id}`,
+      'senior',
+      {
+        durationMinutes: 90,
+      },
+    );
     await request('PATCH', `/timesheets/${s8.id}/entries/${ePm.id}`, 'senior', {
       durationMinutes: 60,
     });
@@ -1098,7 +1157,11 @@ describe('BT5 full-stack E2E: project timesheets, review audit, budget reservati
         'ENTRY_REVIEWED_BY_SM',
       );
     }
-    await request('POST', `/projects/${project.id}/timesheets/${w8}/submit`, 'memberC');
+    await request(
+      'POST',
+      `/projects/${project.id}/timesheets/${w8}/submit`,
+      'memberC',
+    );
     const smEditNextRound = await request(
       'PATCH',
       `/timesheets/${s8.id}/entries/${eMember.id}`,
@@ -1106,5 +1169,219 @@ describe('BT5 full-stack E2E: project timesheets, review audit, budget reservati
       { durationMinutes: 75 },
     );
     expect(smEditNextRound.entry.durationMinutes).toBe(75);
+  });
+  it('RS-D1..RS-D6: resubmits approved weeks, scopes review, applies signed deltas and carries rejected changes', async () => {
+    const { request, users } = stack;
+    const week = addDays(baseWeek, -35);
+    const project = await request(
+      'POST',
+      '/projects',
+      'senior',
+      {
+        key: 'RS1',
+        name: 'Approved resubmission',
+        managerId: users.memberA.id,
+        budgetHours: 3,
+      },
+      201,
+    );
+    await request(
+      'POST',
+      `/projects/${project.id}/members`,
+      'memberA',
+      { userId: users.memberB.id },
+      201,
+    );
+    const task = await request(
+      'POST',
+      `/projects/${project.id}/tasks`,
+      'memberA',
+      {
+        title: 'Resubmission task',
+        assigneeId: users.memberB.id,
+      },
+      201,
+    );
+    const log = (durationMinutes: number) =>
+      request(
+        'POST',
+        '/me/time-entries',
+        'memberB',
+        {
+          projectId: project.id,
+          taskId: task.id,
+          workDate: week,
+          durationMinutes,
+        },
+        201,
+      );
+    const submit = (includeApproved?: boolean) =>
+      request(
+        'POST',
+        `/projects/${project.id}/timesheets/${week}/submit`,
+        'memberA',
+        includeApproved === undefined ? undefined : { includeApproved },
+      );
+    const old = await log(60);
+    const initial = await submit();
+    const sheetId = initial.id;
+    const detail = () => request('GET', `/timesheets/${sheetId}`, 'senior');
+    const impact = () =>
+      request('GET', `/timesheets/${sheetId}/budget-impact`, 'senior');
+    const decide = async (decision: 'approve' | 'reject') => {
+      const review = await eventually(
+        detail,
+        (sheet: any) => Boolean(sheet.currentApprovalRequestId),
+        'round approval request attached',
+      );
+      await request(
+        'POST',
+        `/approvals/${review.currentApprovalRequestId}/${decision}`,
+        'senior',
+        { note: decision },
+      );
+      return eventually(
+        detail,
+        (sheet: any) =>
+          sheet.status === (decision === 'approve' ? 'approved' : 'rejected'),
+        'round decision applied',
+      );
+    };
+    const counters = async (consumedMinutes: number) =>
+      expect(
+        await request('GET', `/projects/${project.id}`, 'senior'),
+      ).toMatchObject({ consumedMinutes, reservedMinutes: 0 });
+    await decide('approve');
+    await counters(60);
+    await request(
+      'PATCH',
+      `/time-entries/${old.id}`,
+      'memberB',
+      { durationMinutes: 15 },
+      403,
+      'ENTRY_REVIEWED_BY_SM',
+    );
+    await request(
+      'DELETE',
+      `/time-entries/${old.id}`,
+      'memberB',
+      undefined,
+      403,
+      'ENTRY_REVIEWED_BY_SM',
+    );
+
+    const fresh = await log(30);
+    expect(await submit()).toMatchObject({ round: 2, includeApproved: false });
+    expect((await detail()).entries.map((entry: any) => entry.id)).toEqual([
+      fresh.id,
+    ]);
+    await request(
+      'PATCH',
+      `/timesheets/${sheetId}/entries/${old.id}`,
+      'senior',
+      { durationMinutes: 90 },
+      409,
+      'ENTRY_OUTSIDE_ROUND',
+    );
+    await request(
+      'DELETE',
+      `/timesheets/${sheetId}/entries/${old.id}`,
+      'senior',
+      undefined,
+      409,
+      'ENTRY_OUTSIDE_ROUND',
+    );
+    expect(await impact()).toMatchObject({
+      deltaMinutes: 30,
+      unapprovedMinutes: 30,
+      approvedDeltaMinutes: 0,
+    });
+    await decide('approve');
+    await counters(90);
+
+    expect(await submit(true)).toMatchObject({
+      round: 3,
+      includeApproved: true,
+    });
+    await request(
+      'PATCH',
+      `/timesheets/${sheetId}/entries/${old.id}`,
+      'senior',
+      { durationMinutes: 90 },
+    );
+    expect(await impact()).toMatchObject({
+      deltaMinutes: 30,
+      approvedMinutes: 90,
+      currentApprovedMinutes: 120,
+    });
+    const rejected = await decide('reject');
+    expect(
+      rejected.entries.find((entry: any) => entry.id === old.id),
+    ).toMatchObject({
+      approval: { approvedMinutes: 60 },
+      pendingChange: true,
+      editedBySm: true,
+      original: { durationMinutes: 60, taskId: task.id, workDate: week },
+    });
+    await counters(90);
+    await submit(false);
+    expect((await detail()).entries.map((entry: any) => entry.id)).toEqual([
+      old.id,
+    ]);
+    expect(await impact()).toMatchObject({ deltaMinutes: 30 });
+    await decide('approve');
+    await counters(120);
+
+    await submit(true);
+    await request(
+      'PATCH',
+      `/timesheets/${sheetId}/entries/${old.id}`,
+      'senior',
+      { durationMinutes: 30 },
+    );
+    expect(await impact()).toMatchObject({
+      deltaMinutes: -60,
+      approvedDeltaMinutes: -60,
+    });
+    await decide('approve');
+    await counters(60);
+    await submit(true);
+    expect(await impact()).toMatchObject({
+      deltaMinutes: 0,
+      approvedDeltaMinutes: 0,
+    });
+    await decide('approve');
+    await counters(60);
+
+    await submit(true);
+    await request(
+      'DELETE',
+      `/timesheets/${sheetId}/entries/${old.id}`,
+      'senior',
+    );
+    await decide('reject');
+    await submit(false);
+    const pendingDeletion = await detail();
+    expect(pendingDeletion.entries).toHaveLength(1);
+    expect(pendingDeletion.entries[0]).toMatchObject({
+      id: old.id,
+      deletedAt: expect.any(String),
+      pendingChange: true,
+      approval: { approvedMinutes: 30 },
+    });
+    expect(await impact()).toMatchObject({ deltaMinutes: -30 });
+    const final = await decide('approve');
+    expect(
+      final.entries.find((entry: any) => entry.id === old.id),
+    ).toMatchObject({
+      deletedAt: expect.any(String),
+      pendingChange: false,
+      approval: { approvedMinutes: 0 },
+      original: { durationMinutes: 60 },
+    });
+    expect(final.entries.every((entry: any) => !('adjustments' in entry))).toBe(
+      true,
+    );
+    await counters(30);
   });
 });

@@ -425,11 +425,7 @@ test('resource round through JWT → gateway → registry → TCP → real servi
         const taskApproval = await eventually(
           async () =>
             (
-              await request(
-                'GET',
-                '/approvals?subjectType=task',
-                'memberB',
-              )
+              await request('GET', '/approvals?subjectType=task', 'memberB')
             ).items.find((item) => item.subject?.id === firstTask.id),
           Boolean,
           'task approval in PM inbox',
@@ -766,11 +762,7 @@ test('resource round through JWT → gateway → registry → TCP → real servi
         const firstApproval = await eventually(
           async () =>
             (
-              await request(
-                'GET',
-                '/approvals?subjectType=timesheet',
-                'senior',
-              )
+              await request('GET', '/approvals?subjectType=timesheet', 'senior')
             ).items.find((item) => item.subject?.id === submitted.id),
           Boolean,
           'timesheet approval in senior inbox',
@@ -807,11 +799,7 @@ test('resource round through JWT → gateway → registry → TCP → real servi
         const secondApproval = await eventually(
           async () =>
             (
-              await request(
-                'GET',
-                '/approvals?subjectType=timesheet',
-                'senior',
-              )
+              await request('GET', '/approvals?subjectType=timesheet', 'senior')
             ).items.find(
               (item) =>
                 item.subject?.id === submitted.id &&
@@ -847,8 +835,8 @@ test('resource round through JWT → gateway → registry → TCP → real servi
           `/time-entries/${entry.id}`,
           'memberB',
           { note: 'Still locked after approval' },
-          409,
-          'TIMESHEET_LOCKED',
+          403,
+          'ENTRY_REVIEWED_BY_SM',
         );
         for (const action of ['approve', 'reject', 'reopen']) {
           await request(

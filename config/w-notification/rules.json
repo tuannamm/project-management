@@ -1,0 +1,139 @@
+[
+  {
+    "event": "approval_request.created",
+    "version": 1,
+    "recipients": [
+      {
+        "fromField": "data.approvers"
+      },
+      {
+        "permission": "approvals:decide",
+        "when": [
+          {
+            "field": "data.approvers",
+            "isEmpty": true
+          }
+        ]
+      }
+    ],
+    "excludeActor": true,
+    "template": "approval.pending",
+    "params": {
+      "subjectLabel": "data.subject.label"
+    },
+    "link": {
+      "type": "approval",
+      "id": "data.requestId"
+    }
+  },
+  {
+    "event": "approval_request.approved",
+    "version": 1,
+    "when": [
+      {
+        "field": "data.auto",
+        "notEquals": true
+      }
+    ],
+    "recipients": [
+      {
+        "fromField": "data.requestedBy.id",
+        "when": [
+          {
+            "field": "data.requestedBy.type",
+            "equals": "user"
+          }
+        ]
+      }
+    ],
+    "excludeActor": true,
+    "template": "approval.approved",
+    "params": {
+      "subjectLabel": "data.subject.label"
+    },
+    "link": {
+      "type": "approval",
+      "id": "data.requestId"
+    }
+  },
+  {
+    "event": "approval_request.rejected",
+    "version": 1,
+    "recipients": [
+      {
+        "fromField": "data.requestedBy.id",
+        "when": [
+          {
+            "field": "data.requestedBy.type",
+            "equals": "user"
+          }
+        ]
+      }
+    ],
+    "excludeActor": true,
+    "template": "approval.rejected",
+    "params": {
+      "subjectLabel": "data.subject.label",
+      "note": "data.note"
+    },
+    "link": {
+      "type": "approval",
+      "id": "data.requestId"
+    }
+  },
+  {
+    "event": "task.assigned",
+    "version": 1,
+    "recipients": [
+      {
+        "fromField": "data.assigneeId"
+      }
+    ],
+    "excludeActor": true,
+    "template": "task.assigned",
+    "params": {
+      "taskTitle": "data.taskTitle",
+      "projectName": "data.projectName"
+    },
+    "link": {
+      "type": "task",
+      "id": "data.taskId"
+    }
+  },
+  {
+    "event": "project.member_added",
+    "version": 1,
+    "recipients": [
+      {
+        "fromField": "data.userId"
+      }
+    ],
+    "excludeActor": true,
+    "template": "project.member_added",
+    "params": {
+      "projectName": "data.projectName"
+    },
+    "link": {
+      "type": "project",
+      "id": "data.projectId"
+    }
+  },
+  {
+    "event": "project.manager_changed",
+    "version": 1,
+    "recipients": [
+      {
+        "fromField": "data.managerId"
+      }
+    ],
+    "excludeActor": true,
+    "template": "project.manager_assigned",
+    "params": {
+      "projectName": "data.projectName"
+    },
+    "link": {
+      "type": "project",
+      "id": "data.projectId"
+    }
+  }
+]

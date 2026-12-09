@@ -1,0 +1,26 @@
+{
+  "approval.pending": {
+    "title": "Yêu cầu cần duyệt",
+    "body": "Có yêu cầu cần duyệt: {{subjectLabel}}"
+  },
+  "approval.approved": {
+    "title": "Đã được duyệt",
+    "body": "{{subjectLabel}} đã được duyệt"
+  },
+  "approval.rejected": {
+    "title": "Bị từ chối",
+    "body": "{{subjectLabel}} bị từ chối: {{note}}"
+  },
+  "task.assigned": {
+    "title": "Được giao công việc",
+    "body": "Bạn được giao công việc \"{{taskTitle}}\" trong dự án {{projectName}}"
+  },
+  "project.member_added": {
+    "title": "Được thêm vào dự án",
+    "body": "Bạn đã được thêm vào dự án {{projectName}}"
+  },
+  "project.manager_assigned": {
+    "title": "Được chỉ định quản lý dự án",
+    "body": "Bạn được chỉ định làm quản lý dự án {{projectName}}"
+  }
+}

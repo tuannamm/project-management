@@ -29,9 +29,11 @@
     "apps/w-authorization",
     "apps/w-identity",
     "apps/w-manage-approval",
+    "apps/w-notification",
     "apps/w-resource-management",
     "libs/*",
-    "apps/lib-infrastructure/libs/*"
+    "apps/lib-infrastructure/libs/*",
+    "tests/*"
   ],
   "packageManager": "npm@10.9.7"
 }

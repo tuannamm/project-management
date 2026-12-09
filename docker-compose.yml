@@ -138,6 +138,43 @@ services:
     networks:
       - pm-network
 
+  centrifugo:
+    image: centrifugo/centrifugo:v6.10.5
+    container_name: pm-centrifugo
+    restart: unless-stopped
+    ports:
+      - '${CENTRIFUGO_PORT:-8000}:8000'
+    environment:
+      CENTRIFUGO_ENGINE_TYPE: redis
+      CENTRIFUGO_ENGINE_REDIS_ADDRESS: redis://redis:6379
+      CENTRIFUGO_HTTP_API_KEY: ${CENTRIFUGO_API_KEY:-dev-centrifugo-api-key}
+      CENTRIFUGO_CLIENT_TOKEN_JWKS_PUBLIC_ENDPOINT: ${CENTRIFUGO_JWKS_URL:-http://keycloak:8080/realms/pm/protocol/openid-connect/certs}
+      CENTRIFUGO_CLIENT_TOKEN_ISSUER: ${CENTRIFUGO_JWT_ISSUER:-http://localhost:8081/realms/pm}
+      CENTRIFUGO_CLIENT_TOKEN_AUDIENCE: ${CENTRIFUGO_JWT_AUDIENCE:-w-identity}
+      CENTRIFUGO_CLIENT_TOKEN_INSECURE_SKIP_JWKS_ENDPOINT_SAFETY_CHECK: ${CENTRIFUGO_INSECURE_SKIP_JWKS_CHECK:-true}
+      CENTRIFUGO_CLIENT_ALLOWED_ORIGINS: ${CENTRIFUGO_ALLOWED_ORIGINS:-http://localhost:3002}
+      CENTRIFUGO_CHANNEL_WITHOUT_NAMESPACE_ALLOW_USER_LIMITED_CHANNELS: 'true'
+      CENTRIFUGO_CHANNEL_WITHOUT_NAMESPACE_HISTORY_SIZE: '200'
+      CENTRIFUGO_CHANNEL_WITHOUT_NAMESPACE_HISTORY_TTL: 300s
+      CENTRIFUGO_CHANNEL_WITHOUT_NAMESPACE_FORCE_RECOVERY: 'true'
+      CENTRIFUGO_HEALTH_ENABLED: 'true'
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - wget
+        - --no-verbose
+        - --tries=1
+        - --spider
+        - http://127.0.0.1:8000/health
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - pm-network
+
 volumes:
   redis_data:
   mongodb_data:

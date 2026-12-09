@@ -1,0 +1,62 @@
+{
+  "name": "notification-e2e",
+  "version": "0.0.1",
+  "description": "Project-specific notification configuration and full-stack E2E tests",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": {
+    "lint": "oxlint test/",
+    "test": "node -e \"require('@lib-infrastructure/jest-preset/run-jest')\" -- --config jest.config.cjs --runInBand",
+    "test:e2e": "node -e \"require('@lib-infrastructure/jest-preset/run-jest')\" -- --config jest.e2e.config.cjs --runInBand"
+  },
+  "devDependencies": {
+    "@lib-infrastructure/database": "^0.0.1",
+    "@lib-infrastructure/events": "^0.0.1",
+    "@lib-infrastructure/jest-preset": "^0.0.1",
+    "@lib-infrastructure/pagination": "^0.0.1",
+    "@lib-infrastructure/rabbitmq": "^0.0.1",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^24.0.0",
+    "amqplib": "^2.2.1",
+    "jest": "^30.0.0",
+    "mongoose": "^9.12.0",
+    "oxlint": "^1.58.0",
+    "ts-jest": "^29.2.5",
+    "typescript": "^6.0.2",
+    "w-notification": "^0.0.1"
+  },
+  "engines": {
+    "node": ">=24.9.0"
+  },
+  "nx": {
+    "name": "notification-e2e",
+    "targets": {
+      "test": {
+        "dependsOn": [
+          {
+            "projects": ["w-notification"],
+            "target": "build"
+          }
+        ],
+        "cache": false
+      },
+      "test:e2e": {
+        "dependsOn": [
+          {
+            "projects": [
+              "api-gateway",
+              "service-discovery",
+              "w-identity",
+              "w-authorization",
+              "w-resource-management",
+              "w-manage-approval",
+              "w-notification"
+            ],
+            "target": "build"
+          }
+        ],
+        "cache": false
+      }
+    }
+  }
+}

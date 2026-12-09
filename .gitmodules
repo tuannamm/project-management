@@ -28,3 +28,6 @@
 [submodule "apps/w-manage-approval"]
 	path = apps/w-manage-approval
 	url = https://github.com/tuannamm/w-manage-approval.git
+[submodule "apps/w-notification"]
+	path = apps/w-notification
+	url = https://github.com/tuannamm/w-notification.git

@@ -593,7 +593,7 @@ test('resource round through JWT → gateway → registry → TCP → real servi
       async () => {
         const virtual = await request(
           'GET',
-          `/me/timesheets/${weekStart}`,
+          `/projects/${project.id}/timesheets/weeks/${weekStart}`,
           'memberB',
         );
         check.equal(virtual.id, null);
@@ -653,7 +653,7 @@ test('resource round through JWT → gateway → registry → TCP → real servi
           'POST',
           '/me/time-entries',
           'memberB',
-          { ...entryInput, durationMinutes: 1 },
+          { ...entryInput, durationMinutes: 15 },
           409,
           'DAILY_LIMIT_EXCEEDED',
         );
@@ -705,38 +705,32 @@ test('resource round through JWT → gateway → registry → TCP → real servi
     );
     await runGroup(
       8,
-      'virtual/empty weeks, locking, auto-approval for senior, rejection/resubmit/approval via w-manage-approval',
+      'virtual weeks, PM-only submit, locking, rejection/resubmit/approval via w-manage-approval',
       [
         [entry?.id, 'time entry'],
         [entryInput, 'time entry input'],
       ],
       async () => {
-        const empty = await request(
-          'POST',
-          `/me/timesheets/${weekStart}/submit`,
-          'senior',
-        );
-        if (empty.id) {
-          check.equal(empty.totalMinutes, 0);
-          check.equal(empty.status, 'submitted');
-          const autoApproved = await eventually(
-            () => request('GET', `/timesheets/${empty.id}`, 'senior'),
-            (sheet) => sheet.status === 'approved',
-            'senior empty timesheet auto-approval',
-          );
-          check.equal(autoApproved.reviewedBy, users.senior.id);
-        }
+        // Group 3 made memberB the PM and Group 5 removed memberA; re-add memberA as a regular member for the non-PM submit check.
         await request(
-          'GET',
-          '/timesheets',
+          'POST',
+          `/projects/${project.id}/members`,
           'memberB',
+          { userId: users.memberA.id },
+          201,
+        );
+        // Only the project manager submits, and an empty week cannot be submitted.
+        await request(
+          'POST',
+          `/projects/${project.id}/timesheets/${weekStart}/submit`,
+          'memberA',
           undefined,
           403,
-          'FORBIDDEN',
+          'NOT_PROJECT_MANAGER',
         );
         const submitted = await request(
           'POST',
-          `/me/timesheets/${weekStart}/submit`,
+          `/projects/${project.id}/timesheets/${weekStart}/submit`,
           'memberB',
         );
         requireValue(
@@ -805,7 +799,11 @@ test('resource round through JWT → gateway → registry → TCP → real servi
         await request('PATCH', `/time-entries/${entry.id}`, 'memberB', {
           note: 'Editable after reject',
         });
-        await request('POST', `/me/timesheets/${weekStart}/submit`, 'memberB');
+        await request(
+          'POST',
+          `/projects/${project.id}/timesheets/${weekStart}/submit`,
+          'memberB',
+        );
         const secondApproval = await eventually(
           async () =>
             (

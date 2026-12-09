@@ -415,12 +415,31 @@ describe('notification E2E (8 scenarios via real HTTP api-gateway + fake JWKS + 
     );
   });
 
-  it('Scenario 3: member submits timesheet -> every user with approvals:decide (senior-managers) is notified; admin is not', async () => {
+  it('Scenario 3: PM submits project timesheet -> every user with approvals:decide (senior-managers) is notified; approve notifies PM', async () => {
     const weekStart = addDays(monday(todayInHoChiMinh()), -7);
+    const tasksRes = await stack.httpRequest(
+      'GET',
+      `/projects/${mainProject.id}/tasks`,
+      'pm',
+    );
+    expect(tasksRes.statusCode).toBe(200);
+    const existingTask = tasksRes.body.items.find(
+      (t: { title: string }) => t.title === 'Build notification bell',
+    );
+    expect(existingTask).toBeTruthy();
+
+    const logRes = await stack.httpRequest('POST', '/me/time-entries', 'member', {
+      projectId: mainProject.id,
+      taskId: existingTask.id,
+      workDate: weekStart,
+      durationMinutes: 60,
+    });
+    expect(logRes.statusCode).toBe(201);
+
     const submitRes = await stack.httpRequest(
       'POST',
-      `/me/timesheets/${weekStart}/submit`,
-      'member',
+      `/projects/${mainProject.id}/timesheets/${weekStart}/submit`,
+      'pm',
     );
     expect(submitRes.statusCode).toBe(200);
     const submittedTs = submitRes.body;
@@ -437,6 +456,12 @@ describe('notification E2E (8 scenarios via real HTTP api-gateway + fake JWKS + 
       );
     }, 'timesheet approval request in senior1 inbox');
     expect(tsReq.approvers).toEqual([]);
+    const expectedLabel = `Timesheet ${mainProject.name} tuần ${weekStart}`;
+    expect(tsReq.subject.label).toBe(expectedLabel);
+    expect(tsReq.scope).toEqual({
+      projectId: mainProject.id,
+      label: mainProject.name,
+    });
     tsApprovalId = tsReq.id;
 
     for (const senior of ['senior1', 'senior2'] as const) {
@@ -454,12 +479,10 @@ describe('notification E2E (8 scenarios via real HTTP api-gateway + fake JWKS + 
           userId: stack.users[senior].id,
           template: 'approval.pending',
           title: 'Yêu cầu cần duyệt',
+          body: `Có yêu cầu cần duyệt: ${expectedLabel}`,
           link: { type: 'approval', id: tsReq.id },
         },
       });
-      if (pub.data.kind === 'created') {
-        expect(pub.data.notification.body).toContain(weekStart);
-      }
       const page = await listNotifications(senior);
       expect(
         page.items.some(
@@ -477,18 +500,72 @@ describe('notification E2E (8 scenarios via real HTTP api-gateway + fake JWKS + 
     expect((await listNotifications('admin')).items).toHaveLength(0);
     expect(await unreadCount('admin')).toBe(0);
 
-    // Actor (member) and ordinary PM without approvals:decide must not be notified either.
+    // Member and actor (PM) must not receive approval.pending for the submitted timesheet.
     await clients.member.assertNoPublication(
       (p) =>
         p.data.kind === 'created' && p.data.notification.link?.id === tsReq.id,
       300,
-      'member should not be notified for own timesheet submission',
+      'member should not be notified for project timesheet submission',
     );
     await clients.pm.assertNoPublication(
       (p) =>
         p.data.kind === 'created' && p.data.notification.link?.id === tsReq.id,
       300,
-      'pm without approvals:decide should not be notified for timesheet',
+      'pm actor should not receive approval.pending for own submission',
+    );
+
+    // Senior approves -> exercises precheck on unlimited project and notifies PM (approval.approved).
+    const approveRes = await stack.httpRequest(
+      'POST',
+      `/approvals/${tsReq.id}/approve`,
+      'senior1',
+      { note: 'Approved timesheet' },
+    );
+    expect(approveRes.statusCode).toBe(200);
+
+    const pmApprovedPub = await clients.pm.waitForPublication(
+      (p) =>
+        p.data.kind === 'created' &&
+        p.data.notification.template === 'approval.approved' &&
+        p.data.notification.link?.id === tsReq.id,
+      15_000,
+      'pm timesheet approval.approved realtime publication',
+    );
+    expect(pmApprovedPub.data).toMatchObject({
+      kind: 'created',
+      notification: {
+        userId: stack.users.pm.id,
+        template: 'approval.approved',
+        title: 'Đã được duyệt',
+        body: `${expectedLabel} đã được duyệt`,
+        link: { type: 'approval', id: tsReq.id },
+      },
+    });
+    expect(
+      (await listNotifications('pm')).items.some(
+        (n) => n.link?.id === tsReq.id && n.template === 'approval.approved',
+      ),
+    ).toBe(true);
+    await clients.member.assertNoPublication(
+      (p) =>
+        p.data.kind === 'created' &&
+        p.data.notification.template === 'approval.approved' &&
+        p.data.notification.link?.id === tsReq.id,
+      300,
+      'member should not receive pm timesheet approval.approved',
+    );
+    await clients.admin.assertNoPublication(
+      () => true,
+      200,
+      'admin should not receive timesheet approval.approved',
+    );
+    await clients.senior1.assertNoPublication(
+      (p) =>
+        p.data.kind === 'created' &&
+        p.data.notification.template === 'approval.approved' &&
+        p.data.notification.link?.id === tsReq.id,
+      200,
+      'senior1 decider should not receive timesheet approval.approved',
     );
   });
 

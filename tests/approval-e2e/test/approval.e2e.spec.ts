@@ -518,6 +518,13 @@ describe('w-manage-approval E2E (8 mandatory scenarios via real api-gateway + w-
           RABBITMQ_RETRY_DELAYS_MS: '150,300',
           APPROVAL_COLLECTION: approvalCollection,
           APPROVAL_SCOPE_COLLECTION: scopeCollection,
+          // Optional: point at a pre-check config to exercise it end to end.
+          ...(process.env.E2E_APPROVAL_PRECHECK_CONFIG
+            ? {
+                APPROVAL_PRECHECK_CONFIG:
+                  process.env.E2E_APPROVAL_PRECHECK_CONFIG,
+              }
+            : {}),
         },
       );
       approvalProc = approvalSpawn.proc;

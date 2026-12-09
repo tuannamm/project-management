@@ -41,7 +41,6 @@ describe('RM3 full-stack E2E: resource approval migration (gateway + resource + 
       broker = await amqp.connect(stack.rabbitUri);
       channel = await broker.createChannel();
 
-      // Hydrate memberA profile in w-identity so users collection has displayName for timesheet label.
       await request('GET', '/me', 'memberA');
 
       // Setup a project where memberB is PM, memberA & memberC are members.
@@ -77,10 +76,31 @@ describe('RM3 full-stack E2E: resource approval migration (gateway + resource + 
       // approve -> approved with reviewedBy.
       // =====================================================================
       const weekStart = '2026-11-30';
+      // BT-D1/D3: the timesheet is the project's week; members log work on
+      // tasks and the project manager (memberB) submits it.
+      const tsTask = await request(
+        'POST',
+        `/projects/${project.id}/tasks`,
+        'memberB',
+        { title: 'Timesheet Task', assigneeId: users.memberA.id },
+        201,
+      );
+      await request(
+        'POST',
+        '/me/time-entries',
+        'memberA',
+        {
+          projectId: project.id,
+          taskId: tsTask.id,
+          workDate: weekStart,
+          durationMinutes: 90,
+        },
+        201,
+      );
       const submittedTs = await request(
         'POST',
-        `/me/timesheets/${weekStart}/submit`,
-        'memberA',
+        `/projects/${project.id}/timesheets/${weekStart}/submit`,
+        'memberB',
       );
       expect(submittedTs.status).toBe('submitted');
 
@@ -123,11 +143,11 @@ describe('RM3 full-stack E2E: resource approval migration (gateway + resource + 
       expect(rejectedTs.reviewedBy).toBe(users.senior.id);
       expect(rejectedTs.reviewNote).toBe('Missing Tuesday hours');
 
-      // Member resubmits -> new round.
+      // PM resubmits -> new round.
       const resubmittedTs = await request(
         'POST',
-        `/me/timesheets/${weekStart}/submit`,
-        'memberA',
+        `/projects/${project.id}/timesheets/${weekStart}/submit`,
+        'memberB',
       );
       expect(resubmittedTs.status).toBe('submitted');
       expect(resubmittedTs).not.toHaveProperty('reviewNote');
@@ -712,11 +732,23 @@ describe('RM3 full-stack E2E: resource approval migration (gateway + resource + 
         status: 'in_progress',
       });
 
+      await request(
+        'POST',
+        '/me/time-entries',
+        'memberA',
+        {
+          projectId: project.id,
+          taskId: task.id,
+          workDate: '2026-12-07',
+          durationMinutes: 60,
+        },
+        201,
+      );
       const tsRequestId = randomUUID();
       const submittedTs = await request(
         'POST',
-        '/me/timesheets/2026-12-07/submit',
-        'memberA',
+        `/projects/${project.id}/timesheets/2026-12-07/submit`,
+        'memberB',
         undefined,
         200,
         undefined,

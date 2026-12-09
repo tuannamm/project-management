@@ -6,7 +6,9 @@
     "docs:knowledge-base": "node knowledge-base/build.mjs",
     "test:infra:up": "node apps/lib-infrastructure/libs/jest-preset/test-infra/cli.cjs up",
     "test:infra:down": "node apps/lib-infrastructure/libs/jest-preset/test-infra/cli.cjs down",
-    "test:infra:janitor": "node apps/lib-infrastructure/libs/jest-preset/test-infra/cli.cjs janitor"
+    "test:infra:janitor": "node apps/lib-infrastructure/libs/jest-preset/test-infra/cli.cjs janitor",
+    "data:reset-project-timesheet": "node scripts/reset-project-timesheet-data.cjs",
+    "gate:affected": "sh -c 'FILES=$(node scripts/changed-files.cjs --csv) || exit $?; if [ -z \"$FILES\" ]; then echo \"No changed files\"; exit 0; fi; export CI=true; exec npx nx affected -t build lint typecheck test test:integration test:e2e --files=\"$FILES\" \"$@\"' --"
   },
   "private": true,
   "dependencies": {},

@@ -10,6 +10,10 @@ import { startFakeJwks, type FakeJwks } from '@lib-infrastructure/keycloak/testi
 import { startKeycloakAdminDouble } from './keycloak-admin-double';
 
 const appDir = path.resolve(__dirname, '../../../../apps/w-resource-management');
+const precheckConfigPath = path.resolve(
+  __dirname,
+  '../../../../config/w-manage-approval/precheck.json',
+);
 const sibling = (name) => path.resolve(appDir, '..', name);
 const gatewayRequire = createRequire(
   path.join(sibling('api-gateway'), 'package.json'),
@@ -149,7 +153,29 @@ export async function startResourceStack({
     auth = await startFakeJwks({ realm });
     rabbitUri = infra.rabbitmq!.uri;
     const dbUri = new URL(infra.mongo!.uri);
-    const actors = ['admin', 'senior', 'memberA', 'memberB', 'memberC'];
+    async function rawRequest(
+      method: string,
+      url: string,
+      actor?: string,
+      body?: unknown,
+      headers: Record<string, string> = {},
+    ) {
+      const response = await http.inject({
+        method,
+        url,
+        headers: {
+          ...(actor ? { authorization: `Bearer ${users[actor].token}` } : {}),
+          ...headers,
+        },
+        ...(body === undefined ? {} : { payload: body }),
+      });
+      return {
+        statusCode: response.statusCode,
+        body: response.statusCode === 204 || !response.body ? undefined : response.json(),
+      };
+    }
+
+    const actors = ['admin', 'senior', 'senior2', 'memberA', 'memberB', 'memberC'];
     const seed = actors.map((actor) => ({
       id: randomUUID(), username: `e2e-${actor.toLowerCase()}`,
       email: `${actor.toLowerCase()}@example.invalid`,
@@ -219,6 +245,12 @@ export async function startResourceStack({
             SERVICE_INSTANCE_ID: `${realm}-${name}`,
             ...(name === 'w-resource-management'
               ? { RABBITMQ_COMMAND_TARGETS: `w-manage-approval=${approvalQueue}` }
+              : {}),
+            ...(name === 'w-manage-approval'
+              ? {
+                  APPROVAL_PRECHECK_CONFIG: precheckConfigPath,
+                  APPROVAL_STATUS_CALLERS: 'system:w-resource-management',
+                }
               : {}),
             ...(serviceQueue
               ? {
@@ -320,14 +352,18 @@ export async function startResourceStack({
     http = await createGatewayApp(gateway);
     await http.init();
     // Role assignments go through the gateway, never directly into Mongo.
-    for (const actor of ['senior', 'memberA', 'memberB', 'memberC'])
+    for (const actor of ['senior', 'senior2', 'memberA', 'memberB', 'memberC'])
       await request('PUT', `/users/${users[actor].id}/role`, 'admin', {
-        roleKey: actor === 'senior' ? 'senior-manager' : 'member',
+        roleKey:
+          actor === 'senior' || actor === 'senior2'
+            ? 'senior-manager'
+            : 'member',
       });
     collecting = true;
     return {
       users,
       request,
+      rawRequest,
       close,
       startApproval,
       mongoUri: dbUri.toString(),

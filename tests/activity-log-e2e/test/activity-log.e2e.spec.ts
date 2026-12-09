@@ -347,6 +347,11 @@ describe('Activity Log E2E (6 plan scenarios + real HTTP api-gateway privacy & a
         RABBITMQ_QUEUE: approvalQueue,
         RABBITMQ_EXCHANGE: exchange,
         RABBITMQ_RETRY_DELAYS_MS: 'none',
+        APPROVAL_PRECHECK_CONFIG: path.resolve(
+          __dirname,
+          '../../../config/w-manage-approval/precheck.json',
+        ),
+        APPROVAL_STATUS_CALLERS: 'system:w-resource-management',
       },
     ).proc;
 
@@ -939,49 +944,7 @@ describe('Activity Log E2E (6 plan scenarios + real HTTP api-gateway privacy & a
       // Catch-all binding on activityQueue only (approval uses direct commands, never bound to pm.events).
       await amqpChannel!.bindQueue(activityQueue, exchange, '#');
 
-      // 1. timesheet.submitted
-      const tsRes = await httpRequest(
-        'POST',
-        '/me/timesheets/2026-11-30/submit',
-        'member',
-      );
-      expect(tsRes.statusCode).toBe(200);
-      expect(tsRes.body.status).toBe('submitted');
-      const submittedTs = tsRes.body;
-
-      const tsActivity = await until(async () =>
-        activities.findOne({
-          type: 'timesheet',
-          action: 'submitted',
-          'target.id': submittedTs.id,
-        }),
-      );
-      expect(tsActivity.kind).toBe('defined');
-      expect(tsActivity.actor).toEqual({
-        type: 'user',
-        id: memberId,
-        label: 'Bob Member',
-        username: 'member.bob',
-      });
-      expect(tsActivity.target).toEqual({
-        type: 'timesheet',
-        id: submittedTs.id,
-        label: 'Timesheet Bob Member tuần 2026-11-30',
-      });
-      expect(tsActivity.scope).toBeUndefined();
-      expect(Object.hasOwn(tsActivity, 'data')).toBe(false);
-
-      const adminTsActivities = await httpRequest<Page<ActivityLogEntry>>(
-        'GET',
-        '/activities?type=timesheet&action=submitted',
-        'admin',
-      );
-      expect(adminTsActivities.statusCode).toBe(200);
-      expect(
-        adminTsActivities.body.items.some((i) => i.id === tsActivity._id),
-      ).toBe(true);
-
-      // 2. task.review_requested
+      // 1. Setup Project Gamma and log time, then submit project timesheet
       const projCRes = await httpRequest('POST', '/projects', 'admin', {
         key: 'AL5C',
         name: 'Project Gamma',
@@ -1007,6 +970,59 @@ describe('Activity Log E2E (6 plan scenarios + real HTTP api-gateway privacy & a
       expect(taskCRes.statusCode).toBe(201);
       const taskC = taskCRes.body;
 
+      const logRes = await httpRequest('POST', '/me/time-entries', 'member', {
+        projectId: projectC.id,
+        taskId: taskC.id,
+        workDate: '2026-11-30',
+        durationMinutes: 60,
+      });
+      expect(logRes.statusCode).toBe(201);
+
+      const tsRes = await httpRequest(
+        'POST',
+        `/projects/${projectC.id}/timesheets/2026-11-30/submit`,
+        'manager',
+      );
+      expect(tsRes.statusCode).toBe(200);
+      expect(tsRes.body.status).toBe('submitted');
+      const submittedTs = tsRes.body;
+
+      const tsActivity = await until(async () =>
+        activities.findOne({
+          type: 'timesheet',
+          action: 'submitted',
+          'target.id': submittedTs.id,
+        }),
+      );
+      expect(tsActivity.kind).toBe('defined');
+      expect(tsActivity.actor).toEqual({
+        type: 'user',
+        id: managerId,
+        label: 'Alice Manager',
+        username: 'alice.pm',
+      });
+      expect(tsActivity.target).toEqual({
+        type: 'timesheet',
+        id: submittedTs.id,
+        label: 'Timesheet Project Gamma tuần 2026-11-30',
+      });
+      expect(tsActivity.scope).toEqual({
+        projectId: projectC.id,
+        label: 'Project Gamma',
+      });
+      expect(Object.hasOwn(tsActivity, 'data')).toBe(false);
+
+      const adminTsActivities = await httpRequest<Page<ActivityLogEntry>>(
+        'GET',
+        '/activities?type=timesheet&action=submitted',
+        'admin',
+      );
+      expect(adminTsActivities.statusCode).toBe(200);
+      expect(
+        adminTsActivities.body.items.some((i) => i.id === tsActivity._id),
+      ).toBe(true);
+
+      // 2. task.review_requested
       for (const status of ['in_progress', 'in_review']) {
         const stRes = await httpRequest(
           'POST',
@@ -1110,6 +1126,9 @@ describe('Activity Log E2E (6 plan scenarios + real HTTP api-gateway privacy & a
         'member',
       );
       expect(projectCActivities.statusCode).toBe(200);
+      expect(
+        projectCActivities.body.items.some((i) => i.id === tsActivity._id),
+      ).toBe(true);
       expect(
         projectCActivities.body.items.some((i) => i.id === reviewActivity._id),
       ).toBe(true);

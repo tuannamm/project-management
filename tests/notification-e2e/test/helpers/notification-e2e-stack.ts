@@ -112,6 +112,10 @@ export interface NotificationE2EStack {
 export async function startNotificationE2EStack(): Promise<NotificationE2EStack> {
   const repoRoot = path.resolve(__dirname, '../../../..');
   const workspaceApps = path.join(repoRoot, 'apps');
+  const precheckConfigPath = path.join(
+    repoRoot,
+    'config/w-manage-approval/precheck.json',
+  );
   const rulesPath = path.join(repoRoot, 'config/w-notification/rules.json');
   const templatesPath = path.join(
     repoRoot,
@@ -347,6 +351,8 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
       RABBITMQ_QUEUE: approvalQueue,
       RABBITMQ_DLX: `${approvalQueue}.dlx`,
       RABBITMQ_DLQ: `${approvalQueue}.dlq`,
+      APPROVAL_PRECHECK_CONFIG: precheckConfigPath,
+      APPROVAL_STATUS_CALLERS: 'system:w-resource-management',
     });
     await startWorker('w-notification', 'NOTIFICATION_HOST', {
       RABBITMQ_QUEUE: notificationQueue,

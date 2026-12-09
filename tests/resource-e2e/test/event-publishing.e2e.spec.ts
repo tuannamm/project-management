@@ -36,18 +36,18 @@ it('requests review through the gateway, auto-approves as PM, and relays exactly
       {
         key: 'EV3',
         name: 'Event publishing',
-        managerId: users.senior.id,
+        managerId: users.memberA.id,
       },
       201,
     );
     const task = await request(
       'POST',
       `/projects/${project.id}/tasks`,
-      'senior',
+      'memberA',
       { title: 'Complete through gateway' },
       201,
     );
-    await request('POST', `/tasks/${task.id}/status`, 'senior', {
+    await request('POST', `/tasks/${task.id}/status`, 'memberA', {
       status: 'in_progress',
     });
     expect(
@@ -59,7 +59,7 @@ it('requests review through the gateway, auto-approves as PM, and relays exactly
     const submitted = await request(
       'POST',
       `/tasks/${task.id}/status`,
-      'senior',
+      'memberA',
       { status: 'in_review' },
       200,
       undefined,
@@ -68,11 +68,11 @@ it('requests review through the gateway, auto-approves as PM, and relays exactly
     expect(submitted.status).toBe('in_review');
 
     const completed = await eventually(
-      () => request('GET', `/tasks/${task.id}`, 'senior'),
+      () => request('GET', `/tasks/${task.id}`, 'memberA'),
       (current) => current.status === 'done',
     );
     expect(completed.status).toBe('done');
-    expect(completed.reviewedBy).toBe(users.senior.id);
+    expect(completed.reviewedBy).toBe(users.memberA.id);
 
     const observed: Array<{
       routingKey: string;
@@ -118,7 +118,7 @@ it('requests review through the gateway, auto-approves as PM, and relays exactly
       action: 'completed',
       version: 1,
       source: 'w-resource-management',
-      actor: { type: 'user', id: users.senior.id },
+      actor: { type: 'user', id: users.memberA.id },
       activity: {
         target: { type: 'task', id: task.id, label: task.title },
         scope: { projectId: project.id, label: project.name },
@@ -135,7 +135,7 @@ it('requests review through the gateway, auto-approves as PM, and relays exactly
         projectName: project.name,
         taskId: task.id,
         projectId: project.id,
-        completedBy: users.senior.id,
+        completedBy: users.memberA.id,
         completedAt: completed.updatedAt,
       },
     });
@@ -149,7 +149,7 @@ it('requests review through the gateway, auto-approves as PM, and relays exactly
       () => connection!.collection('event_outbox').findOne({ _id: row._id }),
       (value) => value?.status === 'published',
     );
-    await request('POST', `/tasks/${task.id}/status`, 'senior', {
+    await request('POST', `/tasks/${task.id}/status`, 'memberA', {
       status: 'done',
     });
     expect(

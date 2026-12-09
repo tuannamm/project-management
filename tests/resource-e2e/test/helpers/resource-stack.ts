@@ -43,10 +43,12 @@ export async function startResourceStack({
   onMismatch,
   withActivityLog = false,
   withApproval = true,
+  suite,
 }: {
   onMismatch?: (difference: any) => void;
   withActivityLog?: boolean;
   withApproval?: boolean;
+  suite?: string;
 } = {}) {
   const realm = `resource-test-${randomUUID()}`;
   const exchange = `${realm}.events`;
@@ -141,7 +143,7 @@ export async function startResourceStack({
   }
   try {
     infra = await acquireTestInfra({
-      project: 'w-resource-management', suite: withActivityLog ? 'approval-migration-e2e' : withApproval ? 'resource-e2e' : 'event-publishing-e2e',
+      project: 'w-resource-management', suite: suite ?? (withActivityLog ? 'approval-migration-e2e' : withApproval ? 'resource-e2e' : 'event-publishing-e2e'),
       services: ['mongo', 'rabbitmq'],
     });
     auth = await startFakeJwks({ realm });

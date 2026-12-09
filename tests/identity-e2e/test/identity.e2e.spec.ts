@@ -20,6 +20,9 @@ const {
   startRabbitMQ,
   RabbitMQService,
 } = require('@lib-infrastructure/rabbitmq');
+const {
+  resetDecoratedIntegrationEvents,
+} = require('@lib-infrastructure/events');
 const amqp = require('amqplib');
 const { createConnection } = require('mongoose');
 const { getConnectionToken } = require('@nestjs/mongoose');
@@ -229,6 +232,8 @@ test('gateway, identity service and real dependencies', async () => {
     authorization.stderr.on('data', (chunk) => {
       authorizationOutput += chunk;
     });
+    // verifyMongoRepository() imports the TS source event class while AppModule loads compiled dist/.
+    resetDecoratedIntegrationEvents();
     const { AppModule } = require(path.join(appDir, 'dist/app.module.js'));
     service = await NestFactory.create(AppModule, {
       logger: false,

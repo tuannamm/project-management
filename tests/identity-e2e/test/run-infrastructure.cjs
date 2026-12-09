@@ -15,6 +15,7 @@ const { acquireTestInfra } = require('@lib-infrastructure/jest-preset/test-infra
       stdio: 'inherit',
       env: {
         ...process.env,
+        SERVICE_NAME: process.env.SERVICE_NAME?.trim() || 'w-identity',
         IDENTITY_TEST_REALM: infra.keycloak.realmName('auth'),
         IDENTITY_TEST_DATABASE: infra.mongo.dbName,
         IDENTITY_TEST_MONGO_URI: infra.mongo.uri,

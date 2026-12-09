@@ -1,0 +1,66 @@
+{
+  "name": "resource-e2e",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "test:e2e": "node -e \"require('@lib-infrastructure/jest-preset/run-jest')\" -- --config jest.e2e.config.cjs --maxWorkers=2"
+  },
+  "devDependencies": {
+    "@lib-infrastructure/core": "^0.0.1",
+    "@lib-infrastructure/database": "^0.0.1",
+    "@lib-infrastructure/events": "^0.0.1",
+    "@lib-infrastructure/gateway-rpc": "^0.0.1",
+    "@lib-infrastructure/pagination": "^0.0.1",
+    "@lib-infrastructure/rabbitmq": "^0.0.1",
+    "@nestjs/common": "^12.0.1",
+    "@nestjs/config": "^12.1.1",
+    "@nestjs/core": "^12.0.1",
+    "@nestjs/cqrs": "^12.1.2",
+    "@nestjs/microservices": "^12.4.0",
+    "@nestjs/mongoose": "^12.0.1",
+    "@nestjs/platform-express": "^12.0.1",
+    "@org/service-discovery-client": "^0.0.1",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.15.1",
+    "mongoose": "^9.12.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1",
+    "@lib-infrastructure/keycloak": "^0.0.1",
+    "@lib-infrastructure/jest-preset": "^0.0.1",
+    "@nestjs/cli": "^12.0.0",
+    "@nestjs/schematics": "^12.0.0",
+    "@nestjs/testing": "^12.0.1",
+    "@types/express": "^5.0.0",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^24.0.0",
+    "jest": "^30.0.0",
+    "oxlint": "^1.58.0",
+    "prettier": "^3.4.2",
+    "source-map-support": "^0.5.21",
+    "ts-jest": "^29.2.5",
+    "ts-loader": "^9.5.2",
+    "ts-node": "^10.9.2",
+    "tsconfig-paths": "^4.2.0",
+    "typescript": "^6.0.2"
+  },
+  "nx": {
+    "name": "resource-e2e",
+    "implicitDependencies": [
+      "api-gateway",
+      "service-discovery",
+      "w-identity",
+      "w-authorization",
+      "w-resource-management",
+      "w-manage-approval",
+      "w-activity-log"
+    ],
+    "targets": {
+      "test:e2e": {
+        "cache": false,
+        "dependsOn": [
+          "^build"
+        ]
+      }
+    }
+  }
+}

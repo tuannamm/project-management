@@ -7,9 +7,10 @@
   "scripts": {
     "lint": "oxlint test/",
     "test": "node -e \"require('@lib-infrastructure/jest-preset/run-jest')\" -- --config jest.config.cjs --runInBand",
-    "test:e2e": "node -e \"require('@lib-infrastructure/jest-preset/run-jest')\" -- --config jest.e2e.config.cjs --runInBand"
+    "test:e2e": "node -e \"require('@lib-infrastructure/jest-preset/run-jest')\" -- --config jest.e2e.config.cjs --maxWorkers=2"
   },
   "devDependencies": {
+    "@lib-infrastructure/keycloak": "^0.0.1",
     "@lib-infrastructure/database": "^0.0.1",
     "@lib-infrastructure/events": "^0.0.1",
     "@lib-infrastructure/jest-preset": "^0.0.1",
@@ -30,15 +31,32 @@
   },
   "nx": {
     "name": "notification-e2e",
+    "implicitDependencies": [
+      "api-gateway",
+      "service-discovery",
+      "w-identity",
+      "w-authorization",
+      "w-resource-management",
+      "w-manage-approval",
+      "w-notification"
+    ],
     "targets": {
       "test": {
         "dependsOn": [
           {
-            "projects": ["w-notification"],
+            "projects": [
+              "w-notification"
+            ],
             "target": "build"
           }
         ],
-        "cache": false
+        "inputs": [
+          "default",
+          "{workspaceRoot}/config/w-notification/**",
+          "{workspaceRoot}/docker-compose.yml",
+          "^production"
+        ],
+        "cache": true
       },
       "test:e2e": {
         "dependsOn": [
@@ -54,6 +72,13 @@
             ],
             "target": "build"
           }
+        ],
+        "inputs": [
+          "default",
+          "{workspaceRoot}/config/w-notification/**",
+          "{workspaceRoot}/docker-compose.yml",
+          "^production",
+          "sharedTestInfra"
         ],
         "cache": false
       }

@@ -1,0 +1,132 @@
+name: pmtest
+
+services:
+  mongodb:
+    image: mongo:7
+    container_name: pmtest-mongodb
+    ports:
+      - '127.0.0.1:${PMTEST_MONGO_PORT:-27117}:27017'
+    entrypoint:
+      - /bin/bash
+      - -c
+      - |
+        set -euo pipefail
+        (
+          until mongosh --quiet --eval "
+            const opts = db.adminCommand({ getCmdLineOpts: 1 });
+            const repl = opts.parsed?.replication;
+            if ((repl?.replSet || repl?.replSetName) !== 'rs0') quit(2);
+            try {
+              if (rs.status().ok === 1) quit(0);
+            } catch (e) {
+              if (e.codeName === 'NotYetInitialized' || e.code === 94) {
+                rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: '127.0.0.1:27017' }] });
+                quit(0);
+              }
+              throw e;
+            }
+            quit(1);
+          " >/dev/null 2>&1; do
+            sleep 1
+          done
+        ) &
+        exec docker-entrypoint.sh mongod --replSet rs0 --bind_ip_all
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet --eval "const h = db.hello(); quit(h.isWritablePrimary && h.setName === 'rs0' ? 0 : 1)"
+      interval: 2s
+      timeout: 5s
+      retries: 20
+      start_period: 2s
+    networks:
+      - pmtest-network
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: pmtest-rabbitmq
+    ports:
+      - '127.0.0.1:${PMTEST_RABBITMQ_PORT:-25672}:5672'
+      - '127.0.0.1:${PMTEST_RABBITMQ_MGMT_PORT:-35672}:15672'
+    environment:
+      RABBITMQ_DEFAULT_USER: ${PMTEST_RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${PMTEST_RABBITMQ_PASSWORD:-guest}
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: '-rabbit dead_letter_worker_publisher_confirm_timeout 1000'
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'check_port_connectivity']
+      interval: 3s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+    networks:
+      - pmtest-network
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: pmtest-redis
+    command: ['redis-server', '--save', '', '--appendonly', 'no']
+    ports:
+      - '127.0.0.1:${PMTEST_REDIS_PORT:-26379}:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    networks:
+      - pmtest-network
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    container_name: pmtest-keycloak
+    command: start-dev
+    ports:
+      - '127.0.0.1:${PMTEST_KEYCLOAK_PORT:-28081}:8080'
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${PMTEST_KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${PMTEST_KEYCLOAK_ADMIN_PASSWORD:-admin}
+      KC_HEALTH_ENABLED: 'true'
+      KC_HTTP_ENABLED: 'true'
+      KC_HOSTNAME_STRICT: 'false'
+    networks:
+      - pmtest-network
+
+  centrifugo:
+    image: centrifugo/centrifugo:v6.10.5
+    container_name: pmtest-centrifugo
+    ports:
+      - '127.0.0.1:${PMTEST_CENTRIFUGO_PORT:-28000}:8000'
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      CENTRIFUGO_ENGINE_TYPE: redis
+      CENTRIFUGO_ENGINE_REDIS_ADDRESS: redis://pmtest-redis:6379
+      CENTRIFUGO_HTTP_API_KEY: ${PMTEST_CENTRIFUGO_API_KEY:-pmtest-centrifugo-api-key}
+      CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY: ${PMTEST_CENTRIFUGO_HMAC_SECRET:-pmtest-centrifugo-hmac-secret}
+      CENTRIFUGO_CLIENT_ALLOWED_ORIGINS: '*'
+      CENTRIFUGO_CHANNEL_WITHOUT_NAMESPACE_ALLOW_USER_LIMITED_CHANNELS: 'true'
+      CENTRIFUGO_CHANNEL_WITHOUT_NAMESPACE_HISTORY_SIZE: '200'
+      CENTRIFUGO_CHANNEL_WITHOUT_NAMESPACE_HISTORY_TTL: 300s
+      CENTRIFUGO_CHANNEL_WITHOUT_NAMESPACE_FORCE_RECOVERY: 'true'
+      CENTRIFUGO_HEALTH_ENABLED: 'true'
+    healthcheck:
+      test:
+        - CMD
+        - wget
+        - --no-verbose
+        - --tries=1
+        - --spider
+        - http://127.0.0.1:8000/health
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    networks:
+      - pmtest-network
+
+networks:
+  pmtest-network:
+    name: pmtest-network
+    driver: bridge

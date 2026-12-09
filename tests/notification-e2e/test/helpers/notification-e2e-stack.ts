@@ -1,18 +1,16 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import * as amqp from 'amqplib';
 import { createConnection, type Connection } from 'mongoose';
-import {
-  startMongoReplicaSet,
-  withDatabaseName,
-  type MongoReplicaSetHandle,
-} from '@lib-infrastructure/database/testing';
+import { acquireTestInfra, type TestInfraScope } from '@lib-infrastructure/jest-preset/test-infra';
+import { startFakeJwks, type FakeJwks } from '@lib-infrastructure/keycloak/testing';
+import { startKeycloakAdminDouble } from '../../../resource-e2e/test/helpers/keycloak-admin-double';
+import { createCentrifugoFaultProxy } from './centrifugo-fault-proxy';
 import { INBOX_COLLECTION } from '@lib-infrastructure/events';
 import { EVENT_VERSION_HEADER } from '@lib-infrastructure/rabbitmq';
 import { CentrifugoTestClient } from 'w-notification/testing';
@@ -38,15 +36,6 @@ export const PLAN_ROUTING_KEYS = [
   'project.member_added',
   'project.manager_changed',
 ] as const;
-
-const PASSWORD = 'Notification-Test-Only!42';
-
-const docker = (...args: string[]): string =>
-  execFileSync('docker', args, {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-    timeout: 60_000,
-  }).trim();
 
 const delay = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
@@ -96,6 +85,7 @@ export type DbCollection = ReturnType<NonNullable<Connection['db']>['collection'
 
 export interface NotificationE2EStack {
   readonly users: Record<ActorKey, StackActor>;
+  userChannel(userId: string): string;
   readonly exchange: string;
   readonly notificationQueue: string;
   readonly mongoConn: Connection;
@@ -131,37 +121,26 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
     path.join(workspaceApps, 'api-gateway/package.json'),
   );
 
-  const prefix = process.env.TEST_CONTAINER_PREFIX?.trim() || 'n5b';
   const suffix = randomUUID().slice(0, 8);
-  const label = process.env.AO_SESSION_ID || `${prefix}-${suffix}`;
-  const networkName = `${prefix}-net-${suffix}`;
   const realm = `pm-n5b-${suffix}`;
   const exchange = 'pm.events';
   const notificationQueue = 'w-notification';
   const resourceQueue = `w-resource-management.${suffix}`;
   const approvalQueue = `w-manage-approval.${suffix}`;
   const identityQueue = `w-identity.${suffix}`;
-  const centrifugoApiKey = `n5b-centrifugo-key-${suffix}`;
-
-  const mongoName = `${prefix}-mongo-${suffix}`;
-  const rabbitName = `${prefix}-rmq-${suffix}`;
-  const redisName = `${prefix}-redis-${suffix}`;
-  const keycloakName = `${prefix}-kc-${suffix}`;
-  const centrifugoName = `${prefix}-centrifugo-${suffix}`;
-
   const children: ChildProcess[] = [];
   const outputs = new Map<string, string>();
   const openClients: CentrifugoTestClient[] = [];
-  const startedContainers: string[] = [];
 
-  let networkCreated = false;
-  let mongoHandle: MongoReplicaSetHandle | undefined;
+  let infra: TestInfraScope | undefined;
+  let auth: FakeJwks | undefined;
+  let directory: Awaited<ReturnType<typeof startKeycloakAdminDouble>> | undefined;
+  let centrifugoProxy: Awaited<ReturnType<typeof createCentrifugoFaultProxy>> | undefined;
   let mongoConn: Connection | undefined;
   let amqpConn: amqp.ChannelModel | undefined;
   let amqpChannel: amqp.ConfirmChannel | undefined;
   let gatewayRuntime: any;
   let gatewayHttp: any;
-  let centrifugoPort = 0;
 
   async function stopChild(proc: ChildProcess): Promise<void> {
     if (proc.exitCode !== null || proc.signalCode !== null) return;
@@ -208,287 +187,58 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
     for (const child of [...children].reverse()) {
       await safe('stopChild', () => stopChild(child));
     }
-    await Promise.race([
-      (async () => {
-        await amqpChannel?.close().catch(() => undefined);
-        await amqpConn?.close().catch(() => undefined);
-      })(),
-      delay(2_000),
-    ]);
+    let closeTimer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        (async () => {
+          await amqpChannel?.close().catch(() => undefined);
+          await amqpConn?.close().catch(() => undefined);
+        })(),
+        new Promise<void>((resolve) => { closeTimer = setTimeout(resolve, 2_000); }),
+      ]);
+    } finally { clearTimeout(closeTimer); }
     if (mongoConn) {
       await mongoConn.close().catch(() => undefined);
     }
-    if (mongoHandle) {
-      await safe('mongoHandle.stop', () => mongoHandle!.stop());
-    }
-    for (const container of [...startedContainers].reverse()) {
-      try {
-        docker('rm', '--force', container);
-      } catch {
-        // Container may already be removed (--rm on stop).
-      }
-    }
-    if (networkCreated) {
-      try {
-        docker('network', 'rm', networkName);
-      } catch {
-        // Network already removed or unused.
-      }
-    }
+    await safe('centrifugoProxy.close', async () => centrifugoProxy?.close());
+    await safe('directory.close', async () => directory?.close());
+    await safe('infra.cleanup', async () => infra?.cleanup());
+    await safe('auth.close', async () => auth?.close());
     if (errors.length > 0) {
       throw new AggregateError(errors, 'Notification E2E cleanup failed');
     }
   }
 
   try {
-    docker('network', 'create', networkName);
-    networkCreated = true;
-
-    // 1. MongoDB replica set (random host port via testing helper)
-    mongoHandle = await startMongoReplicaSet({ label });
-    try {
-      docker('rename', mongoHandle.containerId, mongoName);
-    } catch {
-      // Keep generated name if rename fails.
-    }
-    const dbUri = withDatabaseName(
-      mongoHandle.uri,
-      `notification_e2e_${suffix}`,
-    );
-
-    // 2. RabbitMQ (random host port)
-    docker(
-      'run',
-      '--detach',
-      '--rm',
-      '--name',
-      rabbitName,
-      '--label',
-      `ao.session=${label}`,
-      '--publish',
-      '127.0.0.1::5672',
-      'rabbitmq:3.13-management',
-    );
-    startedContainers.push(rabbitName);
-    const rabbitPort = docker('port', rabbitName, '5672/tcp').split(':').at(-1);
-    const rabbitUri = `amqp://guest:guest@127.0.0.1:${rabbitPort}`;
-
-    await until(async () => {
-      const conn = await amqp.connect(rabbitUri, { timeout: 2_000 });
-      await conn.close();
-      return true;
-    }, 'RabbitMQ ready', 90_000);
-
-    // 3. Redis (on isolated Docker bridge network)
-    docker(
-      'run',
-      '--detach',
-      '--rm',
-      '--name',
-      redisName,
-      '--network',
-      networkName,
-      '--label',
-      `ao.session=${label}`,
-      'redis:7.4-alpine',
-    );
-    startedContainers.push(redisName);
-    await until(
-      () => docker('exec', redisName, 'redis-cli', 'ping') === 'PONG',
-      'Redis ready',
-      30_000,
-    );
-
-    // 4. Keycloak (random host port, connected to same bridge network for Centrifugo JWKS)
-    docker(
-      'run',
-      '--detach',
-      '--rm',
-      '--name',
-      keycloakName,
-      '--network',
-      networkName,
-      '--label',
-      `ao.session=${label}`,
-      '--publish',
-      '127.0.0.1::8080',
-      '-e',
-      'KEYCLOAK_ADMIN=admin',
-      '-e',
-      'KEYCLOAK_ADMIN_PASSWORD=admin',
-      '-e',
-      'KC_HTTP_ENABLED=true',
-      '-e',
-      'KC_HOSTNAME_STRICT=false',
-      'quay.io/keycloak/keycloak:26.0',
-      'start-dev',
-    );
-    startedContainers.push(keycloakName);
-    const kcPort = docker('port', keycloakName, '8080/tcp').split(':').at(-1);
-    const keycloakUrl = `http://127.0.0.1:${kcPort}`;
-    const issuer = `${keycloakUrl}/realms/${realm}`;
-
-    await until(
-      async () =>
-        (
-          await fetch(
-            `${keycloakUrl}/realms/master/.well-known/openid-configuration`,
-            { signal: AbortSignal.timeout(2_000) },
-          )
-        ).ok,
-      'Keycloak ready',
-      120_000,
-    );
-
-    // Configure disposable realm + 6 users with real Keycloak tokens
-    const adminLoginRes = await fetch(
-      `${keycloakUrl}/realms/master/protocol/openid-connect/token`,
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-          client_id: 'admin-cli',
-          grant_type: 'password',
-          username: 'admin',
-          password: 'admin',
-        }),
-        signal: AbortSignal.timeout(10_000),
-      },
-    );
-    assert.equal(adminLoginRes.status, 200, 'Keycloak master admin login');
-    const masterToken = (
-      (await adminLoginRes.json()) as { access_token: string }
-    ).access_token;
-
-    const kcAdmin = async (
-      urlPath: string,
-      method: 'GET' | 'POST' = 'GET',
-      body?: unknown,
-    ) => {
-      const res = await fetch(`${keycloakUrl}/admin/${urlPath}`, {
-        method,
-        headers: {
-          authorization: `Bearer ${masterToken}`,
-          'content-type': 'application/json',
-        },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        signal: AbortSignal.timeout(10_000),
-      });
-      assert.ok(res.ok, `Keycloak admin ${method} ${urlPath}: ${res.status}`);
-      return res;
-    };
-
-    const actorKeys: ActorKey[] = [
-      'admin',
-      'senior1',
-      'senior2',
-      'pm',
-      'member',
-      'member2',
-    ];
-    const fixture = JSON.parse(
-      readFileSync(
-        path.join(workspaceApps, 'w-identity/fixtures/pm-realm.json'),
-        'utf8',
-      ),
-    );
-    fixture.realm = realm;
-    fixture.clients.find(
-      (c: { clientId: string }) => c.clientId === 'pm-web',
-    ).directAccessGrantsEnabled = true;
-
-    for (const actor of actorKeys) {
-      fixture.users.push({
-        username: `e2e-${actor}`,
-        enabled: true,
-        emailVerified: true,
-        email: `${actor}@example.invalid`,
-        firstName: actor,
-        lastName: 'NotificationE2E',
-        credentials: [{ type: 'password', value: PASSWORD, temporary: false }],
-      });
-    }
-    await kcAdmin('realms', 'POST', fixture);
-
+    auth = await startFakeJwks({ host: '0.0.0.0', realm });
+    const dockerJwks = new URL(auth.jwksUrl);
+    dockerJwks.hostname = 'host.docker.internal';
+    infra = await acquireTestInfra({
+      project: 'notification-e2e', suite: 'full-stack',
+      services: ['mongo', 'rabbitmq', 'centrifugo'],
+      centrifugo: { jwksUrl: dockerJwks.toString(), issuer: auth.issuer, audience: 'w-identity' },
+    });
+    const dbUri = infra.mongo!.uri;
+    const rabbitUri = infra.rabbitmq!.uri;
+    const issuer = auth.issuer;
+    const actorKeys: ActorKey[] = ['admin', 'senior1', 'senior2', 'pm', 'member', 'member2'];
+    const seed = actorKeys.map((actor) => ({
+      id: randomUUID(), username: `e2e-${actor}`, enabled: true, emailVerified: true,
+      email: `${actor}@example.invalid`, firstName: actor, lastName: 'NotificationE2E',
+    }));
+    directory = await startKeycloakAdminDouble(realm, seed);
+    const keycloakUrl = directory.url;
     const users = {} as Record<ActorKey, StackActor>;
-    for (const actor of actorKeys) {
-      const accounts = (await (
-        await kcAdmin(`realms/${realm}/users?username=e2e-${actor}&exact=true`)
-      ).json()) as Array<{ id: string }>;
-      assert.equal(accounts.length, 1, `Keycloak user e2e-${actor} exists`);
-
-      const tokenRes = await fetch(
-        `${keycloakUrl}/realms/${realm}/protocol/openid-connect/token`,
-        {
-          method: 'POST',
-          headers: { 'content-type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams({
-            client_id: 'pm-web',
-            grant_type: 'password',
-            username: `e2e-${actor}`,
-            password: PASSWORD,
-          }),
-          signal: AbortSignal.timeout(10_000),
-        },
-      );
-      assert.equal(tokenRes.status, 200, `Keycloak JWT for ${actor}`);
-      const tokenBody = (await tokenRes.json()) as { access_token: string };
-      users[actor] = { id: accounts[0].id, token: tokenBody.access_token };
+    for (const [index, actor] of actorKeys.entries()) {
+      users[actor] = { id: seed[index].id, token: auth.signToken({ sub: seed[index].id }) };
     }
-
-    // 5. Centrifugo v6.10.5 (without --rm so Scenario 6 can stop & restart preserving port)
-    centrifugoPort = await freePort();
-    docker(
-      'run',
-      '--detach',
-      '--name',
-      centrifugoName,
-      '--network',
-      networkName,
-      '--label',
-      `ao.session=${label}`,
-      '--publish',
-      `127.0.0.1:${centrifugoPort}:8000`,
-      '-e',
-      'CENTRIFUGO_ENGINE_TYPE=redis',
-      '-e',
-      `CENTRIFUGO_ENGINE_REDIS_ADDRESS=redis://${redisName}:6379`,
-      '-e',
-      `CENTRIFUGO_HTTP_API_KEY=${centrifugoApiKey}`,
-      '-e',
-      `CENTRIFUGO_CLIENT_TOKEN_JWKS_PUBLIC_ENDPOINT=http://${keycloakName}:8080/realms/${realm}/protocol/openid-connect/certs`,
-      '-e',
-      `CENTRIFUGO_CLIENT_TOKEN_ISSUER=${issuer}`,
-      '-e',
-      'CENTRIFUGO_CLIENT_TOKEN_AUDIENCE=w-identity',
-      '-e',
-      'CENTRIFUGO_CLIENT_TOKEN_INSECURE_SKIP_JWKS_ENDPOINT_SAFETY_CHECK=true',
-      '-e',
-      'CENTRIFUGO_CHANNEL_WITHOUT_NAMESPACE_ALLOW_USER_LIMITED_CHANNELS=true',
-      '-e',
-      'CENTRIFUGO_CHANNEL_WITHOUT_NAMESPACE_HISTORY_SIZE=200',
-      '-e',
-      'CENTRIFUGO_CHANNEL_WITHOUT_NAMESPACE_HISTORY_TTL=300s',
-      '-e',
-      'CENTRIFUGO_CHANNEL_WITHOUT_NAMESPACE_FORCE_RECOVERY=true',
-      '-e',
-      'CENTRIFUGO_HEALTH_ENABLED=true',
-      'centrifugo/centrifugo:v6.10.5',
-    );
-    startedContainers.push(centrifugoName);
-
-    const centrifugoHttpBase = `http://127.0.0.1:${centrifugoPort}`;
-    const centrifugoWsUrl = `ws://127.0.0.1:${centrifugoPort}/connection/websocket`;
-    await until(
-      async () =>
-        (
-          await fetch(`${centrifugoHttpBase}/health`, {
-            signal: AbortSignal.timeout(1_500),
-          })
-        ).ok,
-      'Centrifugo ready',
-      30_000,
-    );
+    // The proxy isolates the outage/recovery scenario from other suites.
+    centrifugoProxy = await createCentrifugoFaultProxy(infra.centrifugo!.httpUrl);
+    const centrifugoHttpBase = centrifugoProxy.httpUrl;
+    const centrifugoWsUrl = centrifugoProxy.wsUrl;
+    const centrifugoApiKey = infra.centrifugo!.apiKey;
+    // Notification accepts # or namespace:#; this engine is private to this scope.
+    const channelPrefix = '#';
 
     // 6. Real service-discovery
     const registryPort = await freePort();
@@ -610,7 +360,7 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
       PERMISSION_LIST_PATTERN: 'authorization.users.listByPermission',
       CENTRIFUGO_API_URL: `${centrifugoHttpBase}/api`,
       CENTRIFUGO_API_KEY: centrifugoApiKey,
-      CENTRIFUGO_CHANNEL_PREFIX: '#',
+      CENTRIFUGO_CHANNEL_PREFIX: channelPrefix,
       CENTRIFUGO_TIMEOUT_MS: '1500',
       CENTRIFUGO_MAX_RETRIES: '1',
       CENTRIFUGO_RETRY_DELAY_MS: '100',
@@ -733,21 +483,12 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
     };
 
     const stopCentrifugo = async (): Promise<void> => {
-      docker('stop', '-t', '2', centrifugoName);
+      centrifugoProxy!.setAvailable(false);
     };
 
     const startCentrifugo = async (): Promise<void> => {
-      docker('start', centrifugoName);
-      await until(
-        async () =>
-          (
-            await fetch(`${centrifugoHttpBase}/health`, {
-              signal: AbortSignal.timeout(1_500),
-            })
-          ).ok,
-        'Centrifugo restarted',
-        30_000,
-      );
+      centrifugoProxy!.setAvailable(true);
+      await until(async () => (await fetch(`${centrifugoHttpBase}/health`)).ok, 'Centrifugo reachable');
     };
 
     const publishRawEvent = async (
@@ -782,6 +523,7 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
 
     return {
       users,
+      userChannel: (userId) => infra!.centrifugo!.trackChannel(`${channelPrefix}${userId}`),
       exchange,
       notificationQueue,
       mongoConn,

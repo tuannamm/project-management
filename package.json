@@ -3,7 +3,10 @@
   "version": "0.0.0",
   "license": "MIT",
   "scripts": {
-    "docs:knowledge-base": "node knowledge-base/build.mjs"
+    "docs:knowledge-base": "node knowledge-base/build.mjs",
+    "test:infra:up": "node apps/lib-infrastructure/libs/jest-preset/test-infra/cli.cjs up",
+    "test:infra:down": "node apps/lib-infrastructure/libs/jest-preset/test-infra/cli.cjs down",
+    "test:infra:janitor": "node apps/lib-infrastructure/libs/jest-preset/test-infra/cli.cjs janitor"
   },
   "private": true,
   "dependencies": {},

@@ -14,19 +14,22 @@
   "include": ["test/**/*.ts"],
   "references": [
     {
-      "path": "../../apps/lib-infrastructure/libs/jest-preset"
-    },
-    {
-      "path": "../../apps/lib-infrastructure/libs/database"
-    },
-    {
-      "path": "../../apps/lib-infrastructure/libs/events"
+      "path": "../../apps/lib-infrastructure/libs/rabbitmq"
     },
     {
       "path": "../../apps/lib-infrastructure/libs/pagination"
     },
     {
-      "path": "../../apps/lib-infrastructure/libs/rabbitmq"
+      "path": "../../apps/lib-infrastructure/libs/events"
+    },
+    {
+      "path": "../../apps/lib-infrastructure/libs/database"
+    },
+    {
+      "path": "../../apps/lib-infrastructure/libs/keycloak"
+    },
+    {
+      "path": "../../apps/lib-infrastructure/libs/jest-preset"
     }
   ]
 }

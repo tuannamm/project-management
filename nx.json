@@ -1,9 +1,17 @@
 {
   "$schema": "./node_modules/nx/schemas/nx-schema.json",
   "namedInputs": {
-    "default": ["{projectRoot}/**/*", "sharedGlobals"],
-    "production": ["default"],
-    "sharedGlobals": []
+    "default": [
+      "{projectRoot}/**/*",
+      "sharedGlobals"
+    ],
+    "production": [
+      "default"
+    ],
+    "sharedGlobals": [],
+    "sharedTestInfra": [
+      "{workspaceRoot}/docker-compose.test.yml"
+    ]
   },
   "plugins": [
     {
@@ -24,25 +32,66 @@
   "analytics": false,
   "targetDefaults": {
     "build": {
-      "dependsOn": ["^build"]
+      "dependsOn": [
+        "^build"
+      ]
     },
     "start": {
-      "dependsOn": ["^build"]
+      "dependsOn": [
+        "^build"
+      ]
     },
     "start:dev": {
-      "dependsOn": ["^build"]
+      "dependsOn": [
+        "^build"
+      ]
     },
     "start:debug": {
-      "dependsOn": ["^build"]
+      "dependsOn": [
+        "^build"
+      ]
     },
     "start:prod": {
-      "dependsOn": ["^build"]
+      "dependsOn": [
+        "^build"
+      ]
     },
     "test": {
-      "dependsOn": []
+      "dependsOn": [],
+      "cache": true,
+      "inputs": [
+        "default",
+        "^production"
+      ]
+    },
+    "test:integration": {
+      "cache": false,
+      "inputs": [
+        "default",
+        "^production",
+        "sharedTestInfra"
+      ]
+    },
+    "test:e2e": {
+      "cache": false,
+      "inputs": [
+        "default",
+        "^production",
+        "sharedTestInfra"
+      ]
     },
     "typecheck": {
-      "dependsOn": ["^build"]
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "test:shared": {
+      "cache": false,
+      "inputs": [
+        "default",
+        "^production",
+        "sharedTestInfra"
+      ]
     }
   }
 }

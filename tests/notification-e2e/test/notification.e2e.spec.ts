@@ -36,7 +36,7 @@ function todayInHoChiMinh(): string {
 
 jest.setTimeout(180_000);
 
-describe('notification E2E (8 scenarios via real HTTP api-gateway + Keycloak + RabbitMQ + Mongo rs + Redis + Centrifugo)', () => {
+describe('notification E2E (8 scenarios via real HTTP api-gateway + fake JWKS + RabbitMQ + Mongo rs + Redis + Centrifugo)', () => {
   let stack: NotificationE2EStack;
   let mainProject: { id: string; key: string; name: string };
   let tsApprovalId = '';
@@ -58,7 +58,7 @@ describe('notification E2E (8 scenarios via real HTTP api-gateway + Keycloak + R
       await clients[actor].close().catch(() => undefined);
     }
     const client = await stack.openClient(actor);
-    const sub = await client.subscribe(`#${stack.users[actor].id}`);
+    const sub = await client.subscribe(stack.userChannel(stack.users[actor].id));
     expect(sub.error).toBeUndefined();
     clients[actor] = client;
     return { client, epoch: sub.subscribe?.epoch ?? '' };
@@ -172,7 +172,7 @@ describe('notification E2E (8 scenarios via real HTTP api-gateway + Keycloak + R
       15_000,
       'member task.assigned realtime publication',
     );
-    expect(pub.channel).toBe(`#${stack.users.member.id}`);
+    expect(pub.channel).toBe(stack.userChannel(stack.users.member.id));
     expect(pub.data).toMatchObject({
       kind: 'created',
       notification: {
@@ -700,7 +700,7 @@ describe('notification E2E (8 scenarios via real HTTP api-gateway + Keycloak + R
     expect((await listNotifications('member2')).items).toHaveLength(2);
   });
 
-  it('Scenario 6: Centrifugo stopped while event processed -> notification stored & visible via API; reconnect & Redis history recovery recover missed events', async () => {
+  it('Scenario 6: Centrifugo unreachable while event processed -> notification stored & visible via API; reconnect & Redis history recovery recover missed events', async () => {
     await stack.stopCentrifugo();
     await clients.member.waitForClose(10_000);
 
@@ -778,7 +778,7 @@ describe('notification E2E (8 scenarios via real HTTP api-gateway + Keycloak + R
     await delay(200);
 
     const recoveredMember = await stack.openClient('member');
-    const recSub = await recoveredMember.subscribe(`#${stack.users.member.id}`, {
+    const recSub = await recoveredMember.subscribe(stack.userChannel(stack.users.member.id), {
       recover: true,
       offset: lastOffset,
       epoch,
@@ -915,17 +915,17 @@ describe('notification E2E (8 scenarios via real HTTP api-gateway + Keycloak + R
     clients.admin.clearBufferedPublications();
 
     const subMember2ToMember = await clients.member2.subscribe(
-      `#${stack.users.member.id}`,
+      stack.userChannel(stack.users.member.id),
     );
     expect(subMember2ToMember.error?.code).toBe(103);
 
     const subMember2ToAdmin = await clients.member2.subscribe(
-      `#${stack.users.admin.id}`,
+      stack.userChannel(stack.users.admin.id),
     );
     expect(subMember2ToAdmin.error?.code).toBe(103);
 
     const subAdminToMember = await clients.admin.subscribe(
-      `#${stack.users.member.id}`,
+      stack.userChannel(stack.users.member.id),
     );
     expect(subAdminToMember.error?.code).toBe(103);
 

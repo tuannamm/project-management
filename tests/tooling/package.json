@@ -1,19 +1,18 @@
 {
-  "name": "data-migrations",
+  "name": "tooling",
   "version": "0.0.1",
-  "description": "Integration tests for project-level one-time data migration scripts",
+  "description": "Tests for workspace tooling scripts",
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
     "lint": "oxlint test/",
-    "test:integration": "node -e \"require('@lib-infrastructure/jest-preset/run-jest')\" -- --config jest.integration.config.cjs --runInBand"
+    "test": "node -e \"require('@lib-infrastructure/jest-preset/run-jest')\" -- --config jest.config.cjs --runInBand"
   },
   "devDependencies": {
     "@lib-infrastructure/jest-preset": "^0.0.1",
     "@types/jest": "^30.0.0",
     "@types/node": "^24.0.0",
     "jest": "^30.0.0",
-    "mongodb": "^6.0.0",
     "oxlint": "^1.58.0",
     "ts-jest": "^29.2.5",
     "typescript": "^6.0.2"
@@ -22,18 +21,16 @@
     "node": ">=24.9.0"
   },
   "nx": {
-    "name": "data-migrations",
+    "name": "tooling",
     "targets": {
       "lint": {
         "cache": true
       },
-      "test:integration": {
+      "test": {
         "dependsOn": [],
         "inputs": [
           "default",
-          "{workspaceRoot}/scripts/**",
-          "{workspaceRoot}/config/w-notification/**",
-          "sharedTestInfra"
+          "{workspaceRoot}/scripts/**"
         ],
         "cache": false
       }

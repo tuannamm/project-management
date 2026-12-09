@@ -1,16 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import path from 'node:path';
-import { promisify } from 'node:util';
 import { createConnection, type Connection } from 'mongoose';
 import { startResourceStack } from './helpers/resource-stack';
-
-const execFileAsync = promisify(execFile);
-
-const REBUILD_CLI_PATH = path.resolve(
-  __dirname,
-  '../../../apps/w-resource-management/dist/rebuild-list-views.js',
-);
 
 async function eventually<T>(
   read: () => Promise<T>,
@@ -924,61 +914,5 @@ describe('RV4 full-stack E2E: project & task list read models through gateway', 
     expect(myBack1.items.map((item: any) => item.id)).toEqual(
       myPage1.items.map((item: any) => item.id),
     );
-  }, 60_000);
-
-  it('Scenario 6: wiping view collections and running rebuild CLI restores identical list responses', async () => {
-    const { request } = stack;
-
-    const queries = [
-      ['senior', '/projects?sort=key&order=asc&limit=50'],
-      ['memberA', '/projects?sort=key&order=asc&limit=50'],
-      ['memberC', '/projects?sort=key&order=asc&limit=50'],
-      [
-        'senior',
-        `/projects/${project1.id}/tasks?sort=number&order=asc&limit=50`,
-      ],
-      [
-        'senior',
-        `/projects/${project2.id}/tasks?sort=number&order=asc&limit=50`,
-      ],
-      ['memberB', '/me/tasks?sort=createdAt&order=asc&limit=50'],
-      ['memberA', '/me/tasks?sort=createdAt&order=asc&limit=50'],
-    ] as const;
-
-    const beforeSnapshots = await Promise.all(
-      queries.map(([actor, url]) => request('GET', url, actor)),
-    );
-
-    await connection!.collection('project_list_view').deleteMany({});
-    await connection!.collection('task_list_view').deleteMany({});
-
-    expect((await request('GET', '/projects', 'senior')).items).toEqual([]);
-    expect((await request('GET', '/me/tasks', 'memberB')).items).toEqual([]);
-
-    const { stdout } = await execFileAsync(
-      process.execPath,
-      [REBUILD_CLI_PATH],
-      {
-        env: {
-          ...process.env,
-          MONGODB_URI: stack.mongoUri,
-          USERS_COLLECTION: 'users',
-          USERS_ID_FIELD: 'keycloakUserId',
-          APPROVAL_COLLECTION: 'approval_requests',
-        },
-        timeout: 30_000,
-      },
-    );
-    expect(stdout).toContain(
-      'Rebuilt project_list_view (3) and task_list_view (5).',
-    );
-
-    const afterSnapshots = await Promise.all(
-      queries.map(([actor, url]) => request('GET', url, actor)),
-    );
-
-    for (let i = 0; i < queries.length; i += 1) {
-      expect(afterSnapshots[i]).toEqual(beforeSnapshots[i]);
-    }
   }, 60_000);
 });

@@ -259,7 +259,7 @@ describe('RM3 full-stack E2E: resource approval migration (gateway + resource + 
           (
             await request(
               'GET',
-              `/projects/${project.id}/activities`,
+              `/projects/${project.id}/activities?limit=100`,
               'memberA',
             )
           ).items.find(
@@ -639,7 +639,7 @@ describe('RM3 full-stack E2E: resource approval migration (gateway + resource + 
       await eventually(
         async () => {
           const items = (
-            await request('GET', `/projects/${project.id}/activities`, 'memberA')
+            await request('GET', `/projects/${project.id}/activities?limit=100`, 'memberA')
           ).items;
           return (
             items.some(
@@ -804,7 +804,7 @@ describe('RM3 full-stack E2E: resource approval migration (gateway + resource + 
           const projectItems = (
             await request(
               'GET',
-              `/projects/${project.id}/activities`,
+              `/projects/${project.id}/activities?limit=100`,
               'memberA',
             )
           ).items;
@@ -937,7 +937,7 @@ describe('RM3 full-stack E2E: resource approval migration (gateway + resource + 
           (
             await request(
               'GET',
-              `/projects/${project.id}/activities`,
+              `/projects/${project.id}/activities?limit=100`,
               'memberA',
             )
           ).items.some(

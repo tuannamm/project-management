@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "license": "MIT",
   "scripts": {
+    "infra:up": "docker compose up -d redis mongodb rabbitmq keycloak centrifugo rabbitmq-init",
     "docs:knowledge-base": "node knowledge-base/build.mjs",
     "test:infra:up": "node apps/lib-infrastructure/libs/jest-preset/test-infra/cli.cjs up",
     "test:infra:down": "node apps/lib-infrastructure/libs/jest-preset/test-infra/cli.cjs down",
@@ -37,7 +38,8 @@
     "apps/w-resource-management",
     "libs/*",
     "apps/lib-infrastructure/libs/*",
-    "tests/*"
+    "tests/*",
+    "apps/w-dashboard"
   ],
   "packageManager": "npm@10.9.7"
 }

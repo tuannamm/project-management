@@ -174,6 +174,7 @@ describe('Activity Log E2E (6 plan scenarios + real HTTP api-gateway privacy & a
   const managerId = randomUUID();
   const memberId = randomUUID();
   const outsiderId = randomUUID();
+  const readerId = randomUUID();
 
   let infra: TestInfraScope | undefined;
   let mongoUri: string;
@@ -192,11 +193,15 @@ describe('Activity Log E2E (6 plan scenarios + real HTTP api-gateway privacy & a
   let gatewayRuntime: any;
   let gatewayHttp: any;
 
-  const tokens: Record<'admin' | 'manager' | 'member' | 'outsider', string> = {
+  const tokens: Record<
+    'admin' | 'manager' | 'member' | 'outsider' | 'reader',
+    string
+  > = {
     admin: '',
     manager: '',
     member: '',
     outsider: '',
+    reader: '',
   };
 
   async function httpRequest<T = any>(
@@ -241,6 +246,7 @@ describe('Activity Log E2E (6 plan scenarios + real HTTP api-gateway privacy & a
     tokens.manager = jwks.signToken({ sub: managerId });
     tokens.member = jwks.signToken({ sub: memberId });
     tokens.outsider = jwks.signToken({ sub: outsiderId });
+    tokens.reader = jwks.signToken({ sub: readerId });
 
     const discoveryPort = await freePort();
     const authzPort = await freePort();
@@ -576,6 +582,21 @@ describe('Activity Log E2E (6 plan scenarios + real HTTP api-gateway privacy & a
         );
         expect(addBadPerm.statusCode).toBe(400);
 
+        const createReaderRole = await httpRequest('POST', '/roles', 'admin', {
+          key: 'activity-reader',
+          name: 'Activity Reader',
+          permissionKeys: ['activities:read'],
+        });
+        expect(createReaderRole.statusCode).toBe(201);
+
+        const assignReaderRole = await httpRequest(
+          'PUT',
+          `/users/${readerId}/role`,
+          'admin',
+          { roleKey: 'activity-reader' },
+        );
+        expect(assignReaderRole.statusCode).toBe(200);
+
         // ===================================================================
         // Scenario 1: Create Project A + Project B via HTTP api-gateway,
         // add ordinary member to Project A, complete a task -> activity_logs
@@ -727,8 +748,9 @@ describe('Activity Log E2E (6 plan scenarios + real HTTP api-gateway privacy & a
         // - Ordinary member sees Project A's defined activities (200)
         // - Ordinary member denied on Project B (404)
         // - Outsider denied on Project A (404)
-        // - Non-admin (member & manager) denied on GET /activities (403)
-        // - Admin sees BOTH defined and undefined on GET /activities (200)
+        // - Neither activities:read nor activities:read-all -> GET /activities 403
+        // - activities:read only -> defined only (200), kind=undefined -> 403
+        // - activities:read-all (admin) -> defined + undefined on GET /activities (200)
         // - Crafted query/cursor cannot switch project or weaken kind=defined
         // ===================================================================
         const memberProjectA = await httpRequest<Page<ActivityLogEntry>>(
@@ -768,19 +790,75 @@ describe('Activity Log E2E (6 plan scenarios + real HTTP api-gateway privacy & a
         );
         expect(outsiderProjectA.statusCode).toBe(404);
 
-        // Non-admin (member AND manager) denied on global GET /activities (incl. kind=undefined)
-        expect(
-          (await httpRequest('GET', '/activities', 'member')).statusCode,
-        ).toBe(403);
-        expect(
-          (await httpRequest('GET', '/activities?kind=undefined', 'member'))
-            .statusCode,
-        ).toBe(403);
-        expect(
-          (await httpRequest('GET', '/activities', 'manager')).statusCode,
-        ).toBe(403);
+        // Actors with neither activities:read nor activities:read-all -> 403 on GET /activities
+        for (const actor of ['member', 'manager', 'outsider'] as const) {
+          for (const url of [
+            '/activities',
+            '/activities?kind=defined',
+            '/activities?kind=undefined',
+          ]) {
+            expect((await httpRequest('GET', url, actor)).statusCode).toBe(403);
+          }
+        }
 
-        // Admin sees defined + undefined on GET /activities
+        // Actor with activities:read only sees defined activities across projects, never undefined
+        const readerGlobal = await httpRequest<Page<ActivityLogEntry>>(
+          'GET',
+          '/activities',
+          'reader',
+        );
+        expect(readerGlobal.statusCode).toBe(200);
+        expect(
+          readerGlobal.body.items.some((i) => i.id === taskAActivity._id),
+        ).toBe(true);
+        expect(
+          readerGlobal.body.items.some((i) => i.id === taskBActivity._id),
+        ).toBe(true);
+        expect(
+          readerGlobal.body.items.every(
+            (i) => i.kind === 'defined' && !Object.hasOwn(i, 'data'),
+          ),
+        ).toBe(true);
+        expect(
+          readerGlobal.body.items.some((i) => i.id === rawEventId),
+        ).toBe(false);
+
+        const readerDefined = await httpRequest<Page<ActivityLogEntry>>(
+          'GET',
+          '/activities?kind=defined',
+          'reader',
+        );
+        expect(readerDefined.statusCode).toBe(200);
+        expect(
+          readerDefined.body.items.some((i) => i.id === taskAActivity._id),
+        ).toBe(true);
+        expect(
+          readerDefined.body.items.some((i) => i.id === taskBActivity._id),
+        ).toBe(true);
+        expect(
+          readerDefined.body.items.some((i) => i.id === rawEventId),
+        ).toBe(false);
+
+        const readerUndefined = await httpRequest(
+          'GET',
+          '/activities?kind=undefined',
+          'reader',
+        );
+        expect(readerUndefined.statusCode).toBe(403);
+        expect(readerUndefined.body.code).toBe('FORBIDDEN');
+
+        // Project-scoped route remains governed by project membership, not activities:read
+        expect(
+          (
+            await httpRequest(
+              'GET',
+              `/projects/${projectA.id}/activities`,
+              'reader',
+            )
+          ).statusCode,
+        ).toBe(404);
+
+        // Admin (activities:read-all) sees defined + undefined on GET /activities
         const adminGlobal = await httpRequest<Page<ActivityLogEntry>>(
           'GET',
           '/activities',
@@ -796,6 +874,19 @@ describe('Activity Log E2E (6 plan scenarios + real HTTP api-gateway privacy & a
         expect(
           adminGlobal.body.items.some((i) => i.id === rawEventId),
         ).toBe(true);
+
+        const adminUndefined = await httpRequest<Page<ActivityLogEntry>>(
+          'GET',
+          '/activities?kind=undefined',
+          'admin',
+        );
+        expect(adminUndefined.statusCode).toBe(200);
+        expect(
+          adminUndefined.body.items.every((i) => i.kind === 'undefined'),
+        ).toBe(true);
+        expect(
+          adminUndefined.body.items.find((i) => i.id === rawEventId)?.data,
+        ).toEqual({ detail: 'raw-unstructured-payload' });
 
         // Crafted query param: ?kind=undefined on project route cannot weaken kind=defined (400)
         const craftedKind = await httpRequest(

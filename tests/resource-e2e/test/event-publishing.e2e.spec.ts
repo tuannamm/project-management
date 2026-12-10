@@ -50,11 +50,15 @@ it('requests review through the gateway, auto-approves as PM, and relays exactly
     await request('POST', `/tasks/${task.id}/status`, 'memberA', {
       status: 'in_progress',
     });
-    expect(
-      await connection
-        .collection('event_outbox')
-        .countDocuments({ source: 'w-resource-management' }),
-    ).toBe(0);
+    const beforeSubmit = await connection
+      .collection('event_outbox')
+      .find({ source: 'w-resource-management' })
+      .toArray();
+    expect(beforeSubmit.map((doc) => doc.routingKey).sort()).toEqual([
+      'project.created',
+      'task.created',
+      'task.status_changed',
+    ]);
     const requestId = randomUUID();
     const submitted = await request(
       'POST',

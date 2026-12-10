@@ -1,5 +1,24 @@
 name: project-management
 
+# `docker compose up` = everything. `npm run infra:up` = infrastructure only (run services with start:dev).
+x-build: &build
+  context: .
+  dockerfile: docker/service.Dockerfile
+
+x-health: &health
+  interval: 5s
+  timeout: 5s
+  retries: 30
+  start_period: 5s
+
+x-service: &service
+  restart: unless-stopped
+  init: true
+  volumes:
+    - ./config:/repo/config:ro
+  networks:
+    - pm-network
+
 services:
   redis:
     image: redis:7.4-alpine
@@ -79,6 +98,7 @@ services:
   rabbitmq:
     image: rabbitmq:3.13-management
     container_name: pm-rabbitmq
+    hostname: rabbitmq # the node name is part of the data path: keep it across re-creates
     restart: unless-stopped
     ports:
       - '5672:5672' # AMQP
@@ -119,7 +139,10 @@ services:
     container_name: pm-keycloak
     restart: unless-stopped
     # start-dev: chỉ dùng cho môi trường dev (HTTP, không cache theme).
-    command: start-dev
+    # --import-realm bỏ qua realm đã tồn tại, nên dữ liệu cũ không bị ghi đè.
+    command: ['start-dev', '--import-realm']
+    volumes:
+      - ./docker/keycloak/pm-realm.json:/opt/keycloak/data/import/pm-realm.json:ro
     ports:
       - '8081:8080' # 8080 để dành cho app
     environment:
@@ -135,6 +158,19 @@ services:
     depends_on:
       keycloak-db:
         condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          [[ $$(cat <&3) == *'"UP"'* ]]
+      interval: 5s
+      timeout: 5s
+      retries: 36
+      start_period: 15s
     networks:
       - pm-network
 
@@ -172,6 +208,237 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - pm-network
+
+  service-discovery:
+    <<: *service
+    image: pm/service-discovery
+    build: { <<: *build, args: { APP: service-discovery } }
+    environment:
+      PORT: '8500'
+    ports:
+      - '8500:8500'
+    healthcheck:
+      <<: *health
+      test: ['CMD-SHELL', 'nc -z 127.0.0.1 8500']
+
+  w-authorization:
+    <<: *service
+    image: pm/w-authorization
+    build: { <<: *build, args: { APP: w-authorization } }
+    env_file: docker/env/w-authorization.env
+    ports:
+      - '4003:4003'
+      - '9003:9003'
+    healthcheck:
+      <<: *health
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9003/health/ready']
+    depends_on:
+      service-discovery:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+
+  w-identity:
+    <<: *service
+    image: pm/w-identity
+    build: { <<: *build, args: { APP: w-identity } }
+    env_file: docker/env/w-identity.env
+    ports:
+      - '4002:4002'
+      - '9002:9002'
+    healthcheck:
+      <<: *health
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9002/health/ready']
+    depends_on:
+      service-discovery:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+
+  w-resource-management:
+    <<: *service
+    image: pm/w-resource-management
+    build: { <<: *build, args: { APP: w-resource-management } }
+    env_file: docker/env/w-resource-management.env
+    ports:
+      - '4004:4004'
+      - '9004:9004'
+    healthcheck:
+      <<: *health
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9004/health/ready']
+    depends_on:
+      service-discovery:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  w-manage-approval:
+    <<: *service
+    image: pm/w-manage-approval
+    build: { <<: *build, args: { APP: w-manage-approval } }
+    env_file: docker/env/w-manage-approval.env
+    ports:
+      - '4006:4006'
+      - '9006:9006'
+    healthcheck:
+      <<: *health
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9006/health/ready']
+    depends_on:
+      service-discovery:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  w-notification:
+    <<: *service
+    image: pm/w-notification
+    build: { <<: *build, args: { APP: w-notification } }
+    env_file: docker/env/w-notification.env
+    ports:
+      - '4007:4007'
+      - '9007:9007'
+    healthcheck:
+      <<: *health
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9007/health/ready']
+    depends_on:
+      service-discovery:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      centrifugo:
+        condition: service_healthy
+
+  w-activity-log:
+    <<: *service
+    image: pm/w-activity-log
+    build: { <<: *build, args: { APP: w-activity-log } }
+    env_file: docker/env/w-activity-log.env
+    ports:
+      - '4005:4005'
+      - '9005:9005'
+    healthcheck:
+      <<: *health
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9005/health/ready']
+    depends_on:
+      service-discovery:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  w-dashboard:
+    <<: *service
+    image: pm/w-dashboard
+    build: { <<: *build, args: { APP: w-dashboard } }
+    env_file: docker/env/w-dashboard.env
+    ports:
+      - '4010:4010'
+      - '9010:9010'
+    healthcheck:
+      <<: *health
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9010/health/ready']
+    depends_on:
+      service-discovery:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      centrifugo:
+        condition: service_healthy
+
+  api-gateway:
+    <<: *service
+    image: pm/api-gateway
+    build: { <<: *build, args: { APP: api-gateway } }
+    env_file: docker/env/api-gateway.env
+    ports:
+      - '3000:3000'
+    healthcheck:
+      <<: *health
+      test: ['CMD-SHELL', 'nc -z 127.0.0.1 3000']
+    depends_on:
+      service-discovery:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      w-authorization:
+        condition: service_healthy
+      w-identity:
+        condition: service_healthy
+      w-resource-management:
+        condition: service_healthy
+      w-manage-approval:
+        condition: service_healthy
+      w-notification:
+        condition: service_healthy
+      w-activity-log:
+        condition: service_healthy
+      w-dashboard:
+        condition: service_healthy
+      rabbitmq-init:
+        condition: service_completed_successfully
+      admin-seed:
+        condition: service_completed_successfully
+
+  # One-shot: the admin account's profile in MongoDB (the Keycloak account comes from the realm import,
+  # its admin role from BOOTSTRAP_ADMIN_USER_ID in w-authorization).
+  admin-seed:
+    image: pm/w-identity
+    pull_policy: never
+    command: ['node', 'dist/seed-admin']
+    env_file: docker/env/w-identity.env
+    restart: on-failure
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      w-identity:
+        condition: service_healthy
+    networks:
+      - pm-network
+
+  # One-shot: RabbitMQ bindings (local only; real deployments bind by hand).
+  rabbitmq-init:
+    image: node:24-alpine
+    command: ['node', '/docker/rabbitmq-init.mjs']
+    restart: on-failure
+    volumes:
+      - ./docker/rabbitmq-init.mjs:/docker/rabbitmq-init.mjs:ro
+      - ./config:/config:ro
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - pm-network
+
+  ui:
+    image: pm/ui
+    build: { context: ., dockerfile: docker/ui.Dockerfile }
+    restart: unless-stopped
+    ports:
+      - '3002:3002'
+    depends_on:
+      api-gateway:
+        condition: service_healthy
     networks:
       - pm-network
 

@@ -1,0 +1,17 @@
+**/node_modules
+**/dist
+**/dist_keycloak
+**/storybook-static
+**/coverage
+**/.git
+**/.env
+**/.env.*
+**/*.tsbuildinfo
+.nx
+**/.nx
+.claude
+.agents
+tmp
+tests
+knowledge-base
+apps/u-project-management/build

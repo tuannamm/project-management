@@ -4,5 +4,11 @@
     "pattern": "resource.timesheets.reserveBudget",
     "timeoutMs": 5000,
     "retries": 1
+  },
+  "project": {
+    "service": "w-resource-management",
+    "pattern": "resource.projects.reserveBudget",
+    "timeoutMs": 5000,
+    "retries": 1
   }
 }

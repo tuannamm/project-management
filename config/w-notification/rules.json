@@ -2,6 +2,12 @@
   {
     "event": "approval_request.created",
     "version": 1,
+    "when": [
+      {
+        "field": "data.subject.type",
+        "notEquals": "project"
+      }
+    ],
     "recipients": [
       {
         "fromField": "data.approvers"
@@ -33,6 +39,10 @@
       {
         "field": "data.auto",
         "notEquals": true
+      },
+      {
+        "field": "data.subject.type",
+        "notEquals": "project"
       }
     ],
     "recipients": [
@@ -59,6 +69,12 @@
   {
     "event": "approval_request.rejected",
     "version": 1,
+    "when": [
+      {
+        "field": "data.subject.type",
+        "notEquals": "project"
+      }
+    ],
     "recipients": [
       {
         "fromField": "data.requestedBy.id",
@@ -130,6 +146,61 @@
     "template": "project.manager_assigned",
     "params": {
       "projectName": "data.projectName"
+    },
+    "link": {
+      "type": "project",
+      "id": "data.projectId"
+    }
+  },
+  {
+    "event": "project.submitted",
+    "version": 1,
+    "recipients": [
+      {
+        "permission": "approvals:decide"
+      }
+    ],
+    "excludeActor": true,
+    "template": "project.submitted",
+    "params": {
+      "projectName": "data.projectName"
+    },
+    "link": {
+      "type": "project",
+      "id": "data.projectId"
+    }
+  },
+  {
+    "event": "project.review_approved",
+    "version": 1,
+    "recipients": [
+      {
+        "fromField": "data.managerId"
+      }
+    ],
+    "excludeActor": true,
+    "template": "project.review_approved",
+    "params": {
+      "projectName": "data.projectName"
+    },
+    "link": {
+      "type": "project",
+      "id": "data.projectId"
+    }
+  },
+  {
+    "event": "project.review_rejected",
+    "version": 1,
+    "recipients": [
+      {
+        "fromField": "data.managerId"
+      }
+    ],
+    "excludeActor": true,
+    "template": "project.review_rejected",
+    "params": {
+      "projectName": "data.projectName",
+      "reason": "data.reason"
     },
     "link": {
       "type": "project",

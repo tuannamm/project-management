@@ -22,5 +22,17 @@
   "project.manager_assigned": {
     "title": "Được chỉ định quản lý dự án",
     "body": "Bạn được chỉ định làm quản lý dự án {{projectName}}"
+  },
+  "project.submitted": {
+    "title": "Dự án cần duyệt",
+    "body": "Dự án {{projectName}} đã được nộp để duyệt"
+  },
+  "project.review_approved": {
+    "title": "Dự án đã được duyệt",
+    "body": "Dự án {{projectName}} đã được duyệt"
+  },
+  "project.review_rejected": {
+    "title": "Dự án bị từ chối",
+    "body": "Dự án {{projectName}} bị từ chối: {{reason}}"
   }
 }

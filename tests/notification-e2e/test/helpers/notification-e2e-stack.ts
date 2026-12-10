@@ -35,6 +35,9 @@ export const PLAN_ROUTING_KEYS = [
   'task.assigned',
   'project.member_added',
   'project.manager_changed',
+  'project.submitted',
+  'project.review_approved',
+  'project.review_rejected',
 ] as const;
 
 const delay = (ms: number): Promise<void> =>

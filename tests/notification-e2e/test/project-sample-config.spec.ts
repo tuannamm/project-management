@@ -38,14 +38,17 @@ describe('project sample notification config', () => {
   const rules = parseRules(readJson(RULES_PATH), templates);
 
   it('parses the real rules.json and templates.json without errors', () => {
-    expect(templates.size).toBe(6);
-    expect(rules).toHaveLength(6);
+    expect(templates.size).toBe(9);
+    expect(rules).toHaveLength(9);
     expect(rules.map((rule) => rule.event).sort()).toEqual([
       'approval_request.approved',
       'approval_request.created',
       'approval_request.rejected',
       'project.manager_changed',
       'project.member_added',
+      'project.review_approved',
+      'project.review_rejected',
+      'project.submitted',
       'task.assigned',
     ]);
   });
@@ -167,6 +170,18 @@ describe('project sample notification config', () => {
         expectedUserIds: ['u-new-manager'],
         expectedPermissions: [],
       },
+      ...(['submitted', 'review_approved', 'review_rejected'] as const).map((action) => ({
+        event: `project.${action}`,
+        envelope: {
+          type: 'project',
+          action,
+          version: 1,
+          actor: { type: 'user' as const, id: 'u-actor' },
+          data: { projectId: 'proj-9', projectName: 'Dự án Alpha', managerId: 'u-manager', reason: 'Cần sửa' },
+        },
+        expectedUserIds: action === 'submitted' ? [] : ['u-manager'],
+        expectedPermissions: action === 'submitted' ? ['approvals:decide'] : [],
+      })),
     ];
 
     it.each(SAMPLE_CASES)(

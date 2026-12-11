@@ -1,38 +1,100 @@
 {
-  "approval.pending": {
-    "title": "Yêu cầu cần duyệt",
-    "body": "Có yêu cầu cần duyệt: {{subjectLabel}}"
+  "vi": {
+    "approval.pending": {
+      "title": "Yêu cầu cần duyệt",
+      "body": "Có yêu cầu cần duyệt: {{subjectLabel}}"
+    },
+    "approval.approved": {
+      "title": "Đã được duyệt",
+      "body": "{{subjectLabel}} đã được duyệt"
+    },
+    "approval.rejected": {
+      "title": "Bị từ chối",
+      "body": "{{subjectLabel}} bị từ chối: {{note}}"
+    },
+    "task.assigned": {
+      "title": "Được giao công việc",
+      "body": "Bạn được giao công việc \"{{taskTitle}}\" trong dự án {{projectName}}"
+    },
+    "project.member_added": {
+      "title": "Được thêm vào dự án",
+      "body": "Bạn đã được thêm vào dự án {{projectName}}"
+    },
+    "project.manager_assigned": {
+      "title": "Được chỉ định quản lý dự án",
+      "body": "Bạn được chỉ định làm quản lý dự án {{projectName}}"
+    },
+    "project.submitted": {
+      "title": "Dự án cần duyệt",
+      "body": "Dự án {{projectName}} đã được nộp để duyệt"
+    },
+    "project.review_approved": {
+      "title": "Dự án đã được duyệt",
+      "body": "Dự án {{projectName}} đã được duyệt"
+    },
+    "project.review_rejected": {
+      "title": "Dự án bị từ chối",
+      "body": "Dự án {{projectName}} bị từ chối: {{reason}}",
+      "select": {
+        "reason": {
+          "field": "data.reasonCode",
+          "values": {
+            "SETTLEMENT_FAILED": "Hệ thống không thể quyết toán ngân sách khi duyệt dự án; vui lòng điều chỉnh giờ và nộp lại.",
+            "SELF_APPROVAL_NOT_ALLOWED": "Quản lý dự án không được tự duyệt dự án của mình; cần đổi quản lý dự án hoặc vai trò rồi nộp lại.",
+            "APPROVAL_REJECTED": "Yêu cầu duyệt đã bị từ chối.",
+            "APPROVAL_EXPIRED": "Yêu cầu duyệt đã hết hạn hoặc không còn tồn tại; vui lòng nộp lại."
+          }
+        }
+      }
+    }
   },
-  "approval.approved": {
-    "title": "Đã được duyệt",
-    "body": "{{subjectLabel}} đã được duyệt"
-  },
-  "approval.rejected": {
-    "title": "Bị từ chối",
-    "body": "{{subjectLabel}} bị từ chối: {{note}}"
-  },
-  "task.assigned": {
-    "title": "Được giao công việc",
-    "body": "Bạn được giao công việc \"{{taskTitle}}\" trong dự án {{projectName}}"
-  },
-  "project.member_added": {
-    "title": "Được thêm vào dự án",
-    "body": "Bạn đã được thêm vào dự án {{projectName}}"
-  },
-  "project.manager_assigned": {
-    "title": "Được chỉ định quản lý dự án",
-    "body": "Bạn được chỉ định làm quản lý dự án {{projectName}}"
-  },
-  "project.submitted": {
-    "title": "Dự án cần duyệt",
-    "body": "Dự án {{projectName}} đã được nộp để duyệt"
-  },
-  "project.review_approved": {
-    "title": "Dự án đã được duyệt",
-    "body": "Dự án {{projectName}} đã được duyệt"
-  },
-  "project.review_rejected": {
-    "title": "Dự án bị từ chối",
-    "body": "Dự án {{projectName}} bị từ chối: {{reason}}"
+  "en": {
+    "approval.pending": {
+      "title": "Approval required",
+      "body": "A request requires approval: {{subjectLabel}}"
+    },
+    "approval.approved": {
+      "title": "Approved",
+      "body": "{{subjectLabel}} was approved"
+    },
+    "approval.rejected": {
+      "title": "Rejected",
+      "body": "{{subjectLabel}} was rejected: {{note}}"
+    },
+    "task.assigned": {
+      "title": "Task assigned",
+      "body": "You were assigned task \"{{taskTitle}}\" in project {{projectName}}"
+    },
+    "project.member_added": {
+      "title": "Added to project",
+      "body": "You were added to project {{projectName}}"
+    },
+    "project.manager_assigned": {
+      "title": "Assigned as project manager",
+      "body": "You were assigned as manager of project {{projectName}}"
+    },
+    "project.submitted": {
+      "title": "Project requires approval",
+      "body": "Project {{projectName}} was submitted for approval"
+    },
+    "project.review_approved": {
+      "title": "Project approved",
+      "body": "Project {{projectName}} was approved"
+    },
+    "project.review_rejected": {
+      "title": "Project rejected",
+      "body": "Project {{projectName}} was rejected: {{reason}}",
+      "select": {
+        "reason": {
+          "field": "data.reasonCode",
+          "values": {
+            "SETTLEMENT_FAILED": "The system could not settle the project budget; please adjust the hours and resubmit.",
+            "SELF_APPROVAL_NOT_ALLOWED": "The project manager cannot approve their own project; change the project manager or role and resubmit.",
+            "APPROVAL_REJECTED": "The approval request was rejected.",
+            "APPROVAL_EXPIRED": "The approval request expired or no longer exists; please resubmit."
+          }
+        }
+      }
+    }
   }
 }

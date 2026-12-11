@@ -47,7 +47,7 @@ describe('dashboard type statistics E2E (resource + w-dashboard + gateway)', () 
     }
   }, 60_000);
 
-  it('follows type creation, retyping, rename, deactivation and empty-read-model reconciliation', async () => {
+  it('follows project retyping, task type immutability, rename, deactivation and empty-read-model reconciliation', async () => {
     // The stack adds its default project and task type to these create bodies.
     const project = await call(
       'POST',
@@ -115,24 +115,34 @@ describe('dashboard type statistics E2E (resource + w-dashboard + gateway)', () 
       typeId: projectType.id,
       version: currentProject.version,
     });
+    const afterProjectRetype = widgets(projectType, task.type);
+    await expectWidgets(afterProjectRetype, 'widgets after project retyping');
     const currentTask = await call('GET', `/tasks/${task.id}`, 'pm');
-    await call('PATCH', `/tasks/${task.id}`, 'pm', {
-      typeId: taskType.id,
-      version: currentTask.version,
-    });
+    const rejected = await call(
+      'PATCH',
+      `/tasks/${task.id}`,
+      'pm',
+      { typeId: taskType.id, version: currentTask.version },
+      422,
+    );
+    expect(rejected.code).toBe('TYPE_IMMUTABLE');
     await expectWidgets(
-      widgets(projectType, taskType),
-      'widgets after retyping',
+      afterProjectRetype,
+      'unchanged task counts after the rejected task type change',
     );
 
     await call('PATCH', `/project-types/${projectType.id}`, 'admin', {
       name: 'Renamed',
       version: projectType.version,
     });
-    await call('POST', `/task-types/${taskType.id}/deactivate`, 'admin', {
-      version: taskType.version,
+    const taskTypes = await call<{ items: { id: string; version: number }[] }>(
+      'GET', '/task-types', 'admin',
+    );
+    const originalTaskType = taskTypes.items.find((item) => item.id === task.type.id)!;
+    await call('POST', `/task-types/${originalTaskType.id}/deactivate`, 'admin', {
+      version: originalTaskType.version,
     });
-    const final = widgets({ ...projectType, name: 'Renamed' }, taskType);
+    const final = widgets({ ...projectType, name: 'Renamed' }, task.type);
     await expectWidgets(final, 'widgets after rename and deactivation');
 
     await stack.restartDashboardWithEmptyReadModel();

@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { createDefaultTypes, type WithDefaultType } from '../../../resource-e2e/test/helpers/default-types';
+import {
+  createDefaultTypes,
+  type WithDefaultType,
+} from '../../../resource-e2e/test/helpers/default-types';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -8,8 +11,14 @@ import { createServer } from 'node:net';
 import path from 'node:path';
 import * as amqp from 'amqplib';
 import { createConnection, type Connection } from 'mongoose';
-import { acquireTestInfra, type TestInfraScope } from '@lib-infrastructure/jest-preset/test-infra';
-import { startFakeJwks, type FakeJwks } from '@lib-infrastructure/keycloak/testing';
+import {
+  acquireTestInfra,
+  type TestInfraScope,
+} from '@lib-infrastructure/jest-preset/test-infra';
+import {
+  startFakeJwks,
+  type FakeJwks,
+} from '@lib-infrastructure/keycloak/testing';
 import { startKeycloakAdminDouble } from '../../../resource-e2e/test/helpers/keycloak-admin-double';
 import { createCentrifugoFaultProxy } from './centrifugo-fault-proxy';
 import { INBOX_COLLECTION } from '@lib-infrastructure/events';
@@ -17,12 +26,7 @@ import { EVENT_VERSION_HEADER } from '@lib-infrastructure/rabbitmq';
 import { CentrifugoTestClient } from 'w-notification/testing';
 
 export type ActorKey =
-  | 'admin'
-  | 'senior1'
-  | 'senior2'
-  | 'pm'
-  | 'member'
-  | 'member2';
+  'admin' | 'senior1' | 'senior2' | 'pm' | 'member' | 'member2';
 
 export interface StackActor {
   readonly id: string;
@@ -61,11 +65,7 @@ async function freePort(): Promise<number> {
 
 export async function until<T>(
   fn: () =>
-    | Promise<T | false | null | undefined>
-    | T
-    | false
-    | null
-    | undefined,
+    Promise<T | false | null | undefined> | T | false | null | undefined,
   description = 'condition',
   timeoutMs = 30_000,
 ): Promise<T> {
@@ -85,7 +85,9 @@ export async function until<T>(
   throw new Error(`Timed out waiting for ${description}${detail}`);
 }
 
-export type DbCollection = ReturnType<NonNullable<Connection['db']>['collection']>;
+export type DbCollection = ReturnType<
+  NonNullable<Connection['db']>['collection']
+>;
 
 export interface NotificationE2EStack {
   readonly users: Record<ActorKey, StackActor>;
@@ -142,8 +144,10 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
 
   let infra: TestInfraScope | undefined;
   let auth: FakeJwks | undefined;
-  let directory: Awaited<ReturnType<typeof startKeycloakAdminDouble>> | undefined;
-  let centrifugoProxy: Awaited<ReturnType<typeof createCentrifugoFaultProxy>> | undefined;
+  let directory:
+    Awaited<ReturnType<typeof startKeycloakAdminDouble>> | undefined;
+  let centrifugoProxy:
+    Awaited<ReturnType<typeof createCentrifugoFaultProxy>> | undefined;
   let mongoConn: Connection | undefined;
   let amqpConn: amqp.ChannelModel | undefined;
   let amqpChannel: amqp.ConfirmChannel | undefined;
@@ -202,9 +206,13 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
           await amqpChannel?.close().catch(() => undefined);
           await amqpConn?.close().catch(() => undefined);
         })(),
-        new Promise<void>((resolve) => { closeTimer = setTimeout(resolve, 2_000); }),
+        new Promise<void>((resolve) => {
+          closeTimer = setTimeout(resolve, 2_000);
+        }),
       ]);
-    } finally { clearTimeout(closeTimer); }
+    } finally {
+      clearTimeout(closeTimer);
+    }
     if (mongoConn) {
       await mongoConn.close().catch(() => undefined);
     }
@@ -222,26 +230,48 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
     const dockerJwks = new URL(auth.jwksUrl);
     dockerJwks.hostname = 'host.docker.internal';
     infra = await acquireTestInfra({
-      project: 'notification-e2e', suite: 'full-stack',
+      project: 'notification-e2e',
+      suite: 'full-stack',
       services: ['mongo', 'rabbitmq', 'centrifugo'],
-      centrifugo: { jwksUrl: dockerJwks.toString(), issuer: auth.issuer, audience: 'w-identity' },
+      centrifugo: {
+        jwksUrl: dockerJwks.toString(),
+        issuer: auth.issuer,
+        audience: 'w-identity',
+      },
     });
     const dbUri = infra.mongo!.uri;
     const rabbitUri = infra.rabbitmq!.uri;
     const issuer = auth.issuer;
-    const actorKeys: ActorKey[] = ['admin', 'senior1', 'senior2', 'pm', 'member', 'member2'];
+    const actorKeys: ActorKey[] = [
+      'admin',
+      'senior1',
+      'senior2',
+      'pm',
+      'member',
+      'member2',
+    ];
     const seed = actorKeys.map((actor) => ({
-      id: randomUUID(), username: `e2e-${actor}`, enabled: true, emailVerified: true,
-      email: `${actor}@example.invalid`, firstName: actor, lastName: 'NotificationE2E',
+      id: randomUUID(),
+      username: `e2e-${actor}`,
+      enabled: true,
+      emailVerified: true,
+      email: `${actor}@example.invalid`,
+      firstName: actor,
+      lastName: 'NotificationE2E',
     }));
     directory = await startKeycloakAdminDouble(realm, seed);
     const keycloakUrl = directory.url;
     const users = {} as Record<ActorKey, StackActor>;
     for (const [index, actor] of actorKeys.entries()) {
-      users[actor] = { id: seed[index].id, token: auth.signToken({ sub: seed[index].id }) };
+      users[actor] = {
+        id: seed[index].id,
+        token: auth.signToken({ sub: seed[index].id }),
+      };
     }
     // The proxy isolates the outage/recovery scenario from other suites.
-    centrifugoProxy = await createCentrifugoFaultProxy(infra.centrifugo!.httpUrl);
+    centrifugoProxy = await createCentrifugoFaultProxy(
+      infra.centrifugo!.httpUrl,
+    );
     const centrifugoHttpBase = centrifugoProxy.httpUrl;
     const centrifugoWsUrl = centrifugoProxy.wsUrl;
     const centrifugoApiKey = infra.centrifugo!.apiKey;
@@ -256,11 +286,15 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
       env: Record<string, string>,
     ): ChildProcess => {
       const directory = path.join(workspaceApps, name);
-      const child = spawn(process.execPath, [path.join(directory, 'dist/main.js')], {
-        cwd: directory,
-        env: { ...process.env, ...env },
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
+      const child = spawn(
+        process.execPath,
+        [path.join(directory, 'dist/main.js')],
+        {
+          cwd: directory,
+          env: { ...process.env, ...env },
+          stdio: ['ignore', 'pipe', 'pipe'],
+        },
+      );
       children.push(child);
       outputs.set(name, '');
       for (const stream of [child.stdout, child.stderr]) {
@@ -275,18 +309,22 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
       PORT: String(registryPort),
       REGISTRY_LEASE_TTL_MS: '30000',
     });
-    await until(async () => {
-      assert.equal(
-        discoveryChild.exitCode,
-        null,
-        `service-discovery exited: ${outputs.get('service-discovery')}`,
-      );
-      return (
-        await fetch(`${registryUrl}/health`, {
-          signal: AbortSignal.timeout(1_000),
-        })
-      ).ok;
-    }, 'service-discovery ready', 20_000);
+    await until(
+      async () => {
+        assert.equal(
+          discoveryChild.exitCode,
+          null,
+          `service-discovery exited: ${outputs.get('service-discovery')}`,
+        );
+        return (
+          await fetch(`${registryUrl}/health`, {
+            signal: AbortSignal.timeout(1_000),
+          })
+        ).ok;
+      },
+      'service-discovery ready',
+      20_000,
+    );
 
     // 7. Real backend workers
     const commonEnv: Record<string, string> = {
@@ -325,18 +363,22 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
         SERVICE_INSTANCE_ID: `${realm}-${name}`,
         ...extraEnv,
       });
-      await until(async () => {
-        assert.equal(
-          child.exitCode,
-          null,
-          `${name} exited: ${outputs.get(name)}`,
-        );
-        return (
-          await fetch(`http://127.0.0.1:${healthPort}/health/ready`, {
-            signal: AbortSignal.timeout(1_000),
-          })
-        ).ok;
-      }, `${name} ready (${outputs.get(name)})`, 30_000);
+      await until(
+        async () => {
+          assert.equal(
+            child.exitCode,
+            null,
+            `${name} exited: ${outputs.get(name)}`,
+          );
+          return (
+            await fetch(`http://127.0.0.1:${healthPort}/health/ready`, {
+              signal: AbortSignal.timeout(1_000),
+            })
+          ).ok;
+        },
+        `${name} ready (${outputs.get(name)})`,
+        30_000,
+      );
     };
 
     await startWorker('w-identity', 'IDENTITY_HOST', {
@@ -364,6 +406,7 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
       RABBITMQ_DLQ: `${notificationQueue}.dlq`,
       RABBITMQ_RETRY_DELAYS_MS: '200,400',
       NOTIFICATION_COLLECTION: 'notifications',
+      NOTIFICATION_LOCALES: 'vi,en',
       NOTIFICATION_TEMPLATES_PATH: templatesPath,
       NOTIFICATION_RULES_PATH: rulesPath,
       AUTHORIZATION_SERVICE: 'w-authorization',
@@ -376,18 +419,22 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
       CENTRIFUGO_RETRY_DELAY_MS: '100',
     });
 
-    await until(async () => {
-      const snapRes = await fetch(`${registryUrl}/v1/snapshot`);
-      if (!snapRes.ok) return false;
-      const text = JSON.stringify(await snapRes.json());
-      return (
-        text.includes('w-identity') &&
-        text.includes('w-authorization') &&
-        text.includes('w-resource-management') &&
-        text.includes('w-manage-approval') &&
-        text.includes('w-notification')
-      );
-    }, 'all workers registered in service-discovery', 20_000);
+    await until(
+      async () => {
+        const snapRes = await fetch(`${registryUrl}/v1/snapshot`);
+        if (!snapRes.ok) return false;
+        const text = JSON.stringify(await snapRes.json());
+        return (
+          text.includes('w-identity') &&
+          text.includes('w-authorization') &&
+          text.includes('w-resource-management') &&
+          text.includes('w-manage-approval') &&
+          text.includes('w-notification')
+        );
+      },
+      'all workers registered in service-discovery',
+      20_000,
+    );
 
     // 8. Bind the 6 plan routing keys manually onto queue w-notification (operator simulation)
     amqpConn = await amqp.connect(rabbitUri);
@@ -412,7 +459,10 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
       project: 'identity',
       auth: { issuer, audience: 'w-identity' },
       authz: { cacheTtlMs: 1, cacheMaxEntries: 100 },
-      specPath: path.join(workspaceApps, 'api-gateway/specs/identity/openapi.yml'),
+      specPath: path.join(
+        workspaceApps,
+        'api-gateway/specs/identity/openapi.yml',
+      ),
       specsDir: path.join(workspaceApps, 'api-gateway/specs'),
       discovery: { url: registryUrl, pollIntervalMs: 100 },
       rpcTimeoutMs: 10_000,
@@ -433,7 +483,8 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
       'notification.deleteAll',
     ]) {
       await until(
-        async () => (await gatewayRuntime.discovery.resolve(operation)).length === 1,
+        async () =>
+          (await gatewayRuntime.discovery.resolve(operation)).length === 1,
         `gateway discovery for ${operation}`,
         20_000,
       );
@@ -455,10 +506,14 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
           ...(actor ? { authorization: `Bearer ${users[actor].token}` } : {}),
           'x-request-id': randomUUID(),
         },
-        ...(payload === undefined ? {} : { payload: withType(method, url, payload) }),
+        ...(payload === undefined
+          ? {}
+          : { payload: withType(method, url, payload) }),
       });
       const body =
-        res.statusCode === 204 || !res.body ? (undefined as T) : (res.json() as T);
+        res.statusCode === 204 || !res.body
+          ? (undefined as T)
+          : (res.json() as T);
       return { statusCode: res.statusCode, body };
     };
 
@@ -470,7 +525,11 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
         'admin',
         { roleKey: 'senior-manager' },
       );
-      assert.equal(roleRes.statusCode, 200, `Assign senior-manager to ${senior}`);
+      assert.equal(
+        roleRes.statusCode,
+        200,
+        `Assign senior-manager to ${senior}`,
+      );
     }
     for (const memberActor of ['pm', 'member', 'member2'] as const) {
       const roleRes = await httpRequest(
@@ -489,7 +548,9 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
       httpRequest('POST', url, 'admin', body),
     );
 
-    const openClient = async (actor: ActorKey): Promise<CentrifugoTestClient> => {
+    const openClient = async (
+      actor: ActorKey,
+    ): Promise<CentrifugoTestClient> => {
       const client = new CentrifugoTestClient(centrifugoWsUrl);
       openClients.push(client);
       await client.connect(users[actor].token);
@@ -502,7 +563,10 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
 
     const startCentrifugo = async (): Promise<void> => {
       centrifugoProxy!.setAvailable(true);
-      await until(async () => (await fetch(`${centrifugoHttpBase}/health`)).ok, 'Centrifugo reachable');
+      await until(
+        async () => (await fetch(`${centrifugoHttpBase}/health`)).ok,
+        'Centrifugo reachable',
+      );
     };
 
     const publishRawEvent = async (
@@ -537,7 +601,8 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
 
     return {
       users,
-      userChannel: (userId) => infra!.centrifugo!.trackChannel(`${channelPrefix}${userId}`),
+      userChannel: (userId) =>
+        infra!.centrifugo!.trackChannel(`${channelPrefix}${userId}`),
       exchange,
       notificationQueue,
       mongoConn,
@@ -565,8 +630,11 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
       );
     }
     const message = error instanceof Error ? error.message : String(error);
-    throw new Error(`Notification E2E setup failed: ${message}\n${diagnostics}`, {
-      cause: error,
-    });
+    throw new Error(
+      `Notification E2E setup failed: ${message}\n${diagnostics}`,
+      {
+        cause: error,
+      },
+    );
   }
 }

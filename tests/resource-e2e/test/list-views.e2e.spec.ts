@@ -296,6 +296,37 @@ describe('RV4 full-stack E2E: project & task list read models through gateway', 
         (item: any) => item.assigneeName === 'Bob Engineer',
       ),
     ).toBe(true);
+
+    // Self-service rename through PATCH /me reaches the directory and the views.
+    await request('PATCH', '/me', 'memberA', {
+      firstName: '  Alicia ',
+      lastName: 'Selfedit',
+    });
+    const directory = await request(
+      'GET',
+      `/directory/users?ids=${users.memberA.id}`,
+      'memberB',
+    );
+    expect(directory.items[0].displayName).toBe('Alicia Selfedit');
+    await eventually(
+      () => request('GET', '/projects', 'memberA'),
+      (page: any) =>
+        page.items.find((item: any) => item.id === project1.id)?.managerName ===
+        'Alicia Selfedit',
+      'project list managerName updated after self rename',
+    );
+    // Restore the name that the later scenarios expect.
+    await request('PATCH', '/me', 'memberA', {
+      firstName: 'Alice',
+      lastName: 'Manager',
+    });
+    await eventually(
+      () => request('GET', '/projects', 'memberA'),
+      (page: any) =>
+        page.items.find((item: any) => item.id === project1.id)?.managerName ===
+        'Alice Manager',
+      'project list managerName restored',
+    );
   }, 60_000);
 
   it('Scenario 3: sending a task to review sets approval.pending & approverIds, approving sets pending false, done, and taskCounts', async () => {

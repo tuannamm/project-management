@@ -34,11 +34,16 @@ interface SampleCase {
 }
 
 describe('project sample notification config', () => {
-  const templates = parseTemplates(readJson(TEMPLATES_PATH));
+  const localized = readJson(TEMPLATES_PATH) as Record<string, unknown>;
+  const templates = parseTemplates(localized.vi);
   const rules = parseRules(readJson(RULES_PATH), templates);
 
   it('parses the real rules.json and templates.json without errors', () => {
     expect(templates.size).toBe(9);
+    expect(parseTemplates(localized.en).size).toBe(9);
+    expect(
+      parseRules(readJson(RULES_PATH), parseTemplates(localized.en)),
+    ).toHaveLength(9);
     expect(rules).toHaveLength(9);
     expect(rules.map((rule) => rule.event).sort()).toEqual([
       'approval_request.approved',
@@ -68,6 +73,39 @@ describe('project sample notification config', () => {
       }
     }
   });
+
+  it.each([
+    'SETTLEMENT_FAILED',
+    'SELF_APPROVAL_NOT_ALLOWED',
+    'APPROVAL_REJECTED',
+    'APPROVAL_EXPIRED',
+  ])(
+    'renders configured reasons for %s in both locales and keeps human reasons',
+    (code) => {
+      const params = { projectName: 'Project', reason: 'Lý do gốc' };
+      const vi = renderTemplate(templates, 'project.review_rejected', params, {
+        data: { reasonCode: code },
+      });
+      const en = renderTemplate(
+        parseTemplates(localized.en),
+        'project.review_rejected',
+        params,
+        { data: { reasonCode: code } },
+      );
+      expect(vi.body).not.toContain(params.reason);
+      expect(en.body).not.toContain(params.reason);
+      expect(en.body).not.toMatch(VIETNAMESE_DIACRITICS_RE);
+      for (const locale of ['vi', 'en'])
+        expect(
+          renderTemplate(
+            parseTemplates(localized[locale]),
+            'project.review_rejected',
+            params,
+            { data: { reasonCode: null } },
+          ).body,
+        ).toContain(params.reason);
+    },
+  );
 
   describe('sample event envelopes', () => {
     const SAMPLE_CASES: readonly SampleCase[] = [
@@ -170,18 +208,26 @@ describe('project sample notification config', () => {
         expectedUserIds: ['u-new-manager'],
         expectedPermissions: [],
       },
-      ...(['submitted', 'review_approved', 'review_rejected'] as const).map((action) => ({
-        event: `project.${action}`,
-        envelope: {
-          type: 'project',
-          action,
-          version: 1,
-          actor: { type: 'user' as const, id: 'u-actor' },
-          data: { projectId: 'proj-9', projectName: 'Dự án Alpha', managerId: 'u-manager', reason: 'Cần sửa' },
-        },
-        expectedUserIds: action === 'submitted' ? [] : ['u-manager'],
-        expectedPermissions: action === 'submitted' ? ['approvals:decide'] : [],
-      })),
+      ...(['submitted', 'review_approved', 'review_rejected'] as const).map(
+        (action) => ({
+          event: `project.${action}`,
+          envelope: {
+            type: 'project',
+            action,
+            version: 1,
+            actor: { type: 'user' as const, id: 'u-actor' },
+            data: {
+              projectId: 'proj-9',
+              projectName: 'Dự án Alpha',
+              managerId: 'u-manager',
+              reason: 'Cần sửa',
+            },
+          },
+          expectedUserIds: action === 'submitted' ? [] : ['u-manager'],
+          expectedPermissions:
+            action === 'submitted' ? ['approvals:decide'] : [],
+        }),
+      ),
     ];
 
     it.each(SAMPLE_CASES)(

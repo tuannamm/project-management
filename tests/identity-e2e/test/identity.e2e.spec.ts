@@ -348,6 +348,22 @@ test('gateway, identity service and real dependencies', async () => {
       locale: 'vi',
       timezone: 'Asia/Ho_Chi_Minh',
     });
+    // Self rename against real Keycloak: a one-field update keeps the others.
+    await request('PATCH', '/me', userToken, { firstName: '  Alicia ' });
+    const renamed = await request('GET', '/me', userToken);
+    assert.deepEqual(
+      [renamed.firstName, renamed.lastName, renamed.email],
+      ['Alicia', 'Test', 'alice@example.invalid'],
+    );
+    assert.equal(renamed.emailVerified, true);
+    await request('PATCH', '/me', userToken, { lastName: 'Nguyễn' });
+    const listed = await request(
+      'GET',
+      `/directory/users?ids=${id}`,
+      adminToken,
+    );
+    assert.equal(listed.items[0].displayName, 'Alicia Nguyễn');
+    await request('PATCH', '/me', userToken, { firstName: 'A\u0000' }, 400);
     await request(
       'PATCH',
       '/me',

@@ -2,6 +2,7 @@
   "id": "8ac5961e-8d52-4008-a2d6-c8859b6f864a",
   "realm": "pm",
   "displayName": "Project Management",
+  "loginTheme": "pm",
   "notBefore": 0,
   "defaultSignatureAlgorithm": "RS256",
   "revokeRefreshToken": true,
@@ -1763,8 +1764,9 @@
       }
     ]
   },
-  "internationalizationEnabled": false,
-  "supportedLocales": [],
+  "internationalizationEnabled": true,
+  "supportedLocales": ["vi", "en"],
+  "defaultLocale": "vi",
   "authenticationFlows": [
     {
       "id": "0793c59f-0bb8-4408-a12a-ad2791cb9259",

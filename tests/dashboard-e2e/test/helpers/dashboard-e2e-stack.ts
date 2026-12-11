@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createDefaultTypes, type WithDefaultType } from '../../../resource-e2e/test/helpers/default-types';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -31,6 +32,14 @@ export interface StackActor {
 }
 
 export const DASHBOARD_ROUTING_KEYS = [
+  'project_type.created',
+  'project_type.updated',
+  'project_type.activated',
+  'project_type.deactivated',
+  'task_type.created',
+  'task_type.updated',
+  'task_type.activated',
+  'task_type.deactivated',
   'project.created',
   'project.updated',
   'project.archived',
@@ -50,6 +59,7 @@ export const DASHBOARD_ROUTING_KEYS = [
   'task.review_requested',
   'task.completed',
   'task.deleted',
+  'task.type_changed',
   'time_entry.created',
   'time_entry.updated',
   'time_entry.deleted',
@@ -522,6 +532,7 @@ export async function startDashboardE2EStack(): Promise<DashboardE2EStack> {
     gatewayHttp = await createGatewayApp(gatewayRuntime);
     await gatewayHttp.init();
 
+    let withType: WithDefaultType = (_method, _url, body) => body;
     const httpRequest = async <T = any>(
       method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
       url: string,
@@ -535,7 +546,7 @@ export async function startDashboardE2EStack(): Promise<DashboardE2EStack> {
           ...(actor ? { authorization: `Bearer ${users[actor].token}` } : {}),
           'x-request-id': randomUUID(),
         },
-        ...(payload === undefined ? {} : { payload }),
+        ...(payload === undefined ? {} : { payload: withType(method, url, payload) }),
       });
       const body =
         res.statusCode === 204 || !res.body ? (undefined as T) : (res.json() as T);
@@ -564,6 +575,9 @@ export async function startDashboardE2EStack(): Promise<DashboardE2EStack> {
       const meRes = await httpRequest('GET', '/me', actor);
       assert.equal(meRes.statusCode, 200, `Hydrate /me for ${actor}`);
     }
+    withType = await createDefaultTypes((url, body) =>
+      httpRequest('POST', url, 'admin', body),
+    );
 
     const openClient = async (
       actor: ActorKey,

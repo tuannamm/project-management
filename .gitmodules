@@ -31,3 +31,6 @@
 [submodule "apps/w-notification"]
 	path = apps/w-notification
 	url = https://github.com/tuannamm/w-notification.git
+[submodule "apps/w-dashboard"]
+	path = apps/w-dashboard
+	url = https://github.com/tuannamm/w-dashboard.git

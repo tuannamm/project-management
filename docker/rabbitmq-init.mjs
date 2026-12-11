@@ -18,11 +18,13 @@ const pending = new Map(
       project.member_added project.member_removed project.manager_changed project.budget_changed
       project.submitted project.review_approved project.review_rejected
       task.created task.status_changed task.assigned task.assignee_changed task.review_requested
-      task.completed task.deleted
+      task.completed task.deleted task.type_changed
       time_entry.created time_entry.updated time_entry.deleted
       timesheet.submitted timesheet.approved timesheet.rejected
       approval_request.created approval_request.approved approval_request.rejected
-      user.created user.status_changed user.profile_updated`),
+      user.created user.status_changed user.profile_updated
+      project_type.created project_type.updated project_type.activated project_type.deactivated
+      task_type.created task_type.updated task_type.activated task_type.deactivated`),
   }),
 );
 

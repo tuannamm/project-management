@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { createDefaultTypes, type WithDefaultType } from '../../resource-e2e/test/helpers/default-types';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createServer as createHttpServer, type Server as HttpServer } from 'node:http';
@@ -204,6 +205,7 @@ describe('Activity Log E2E (6 plan scenarios + real HTTP api-gateway privacy & a
     reader: '',
   };
 
+  let withType: WithDefaultType = (_method, _url, body) => body;
   async function httpRequest<T = any>(
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     url: string,
@@ -217,7 +219,7 @@ describe('Activity Log E2E (6 plan scenarios + real HTTP api-gateway privacy & a
         authorization: `Bearer ${tokens[actor]}`,
         'x-request-id': randomUUID(),
       },
-      ...(payload === undefined ? {} : { payload }),
+      ...(payload === undefined ? {} : { payload: withType(method, url, payload) }),
     });
     const body = res.statusCode === 204 || !res.body ? undefined : res.json();
     return { statusCode: res.statusCode, body };
@@ -596,6 +598,10 @@ describe('Activity Log E2E (6 plan scenarios + real HTTP api-gateway privacy & a
           { roleKey: 'activity-reader' },
         );
         expect(assignReaderRole.statusCode).toBe(200);
+
+        withType = await createDefaultTypes((url, body) =>
+          httpRequest('POST', url as string, 'admin', body),
+        );
 
         // ===================================================================
         // Scenario 1: Create Project A + Project B via HTTP api-gateway,

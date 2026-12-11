@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createDefaultTypes, type WithDefaultType } from './default-types';
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -105,6 +106,7 @@ export async function startResourceStack({
       throw new AggregateError(errors, 'Disposable E2E cleanup failed');
   }
 
+  let withType: WithDefaultType = (_method, _url, body) => body;
   async function request(
     method,
     url,
@@ -121,7 +123,7 @@ export async function startResourceStack({
         ...(actor ? { authorization: `Bearer ${users[actor].token}` } : {}),
         ...headers,
       },
-      ...(body === undefined ? {} : { payload: body }),
+      ...(body === undefined ? {} : { payload: withType(method, url, body) }),
     });
     // Keep reproduction data useful without printing JWTs or authentication headers.
     lastRequest = {
@@ -167,7 +169,7 @@ export async function startResourceStack({
           ...(actor ? { authorization: `Bearer ${users[actor].token}` } : {}),
           ...headers,
         },
-        ...(body === undefined ? {} : { payload: body }),
+        ...(body === undefined ? {} : { payload: withType(method, url, body) }),
       });
       return {
         statusCode: response.statusCode,
@@ -359,6 +361,9 @@ export async function startResourceStack({
             ? 'senior-manager'
             : 'member',
       });
+    withType = await createDefaultTypes((url, body) =>
+      rawRequest('POST', url, 'admin', body),
+    );
     collecting = true;
     return {
       users,

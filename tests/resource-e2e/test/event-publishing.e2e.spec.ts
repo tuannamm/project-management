@@ -56,8 +56,10 @@ it('requests review through the gateway, auto-approves as PM, and relays exactly
       .toArray();
     expect(beforeSubmit.map((doc) => doc.routingKey).sort()).toEqual([
       'project.created',
+      'project_type.created',
       'task.created',
       'task.status_changed',
+      'task_type.created',
     ]);
     const requestId = randomUUID();
     const submitted = await request(
@@ -137,6 +139,7 @@ it('requests review through the gateway, auto-approves as PM, and relays exactly
       data: {
         taskTitle: task.title,
         projectName: project.name,
+        typeId: task.type.id,
         taskId: task.id,
         projectId: project.id,
         completedBy: users.memberA.id,

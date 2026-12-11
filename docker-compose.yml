@@ -397,6 +397,8 @@ services:
         condition: service_completed_successfully
       admin-seed:
         condition: service_completed_successfully
+      types-seed:
+        condition: service_completed_successfully
 
   # One-shot: the admin account's profile in MongoDB (the Keycloak account comes from the realm import,
   # its admin role from BOOTSTRAP_ADMIN_USER_ID in w-authorization).
@@ -413,6 +415,26 @@ services:
         condition: service_healthy
       w-identity:
         condition: service_healthy
+    networks:
+      - pm-network
+
+  # One-shot: default project and task types, only into an empty catalog.
+  # After rabbitmq-init, so the "type created" events reach the activity log and the dashboard.
+  types-seed:
+    image: pm/w-resource-management
+    pull_policy: never
+    command: ['node', '/repo/docker/types-seed.mjs']
+    env_file: docker/env/w-authorization.env # BOOTSTRAP_ADMIN_USER_ID, KEYCLOAK_ISSUER
+    restart: on-failure
+    volumes:
+      - ./docker/types-seed.mjs:/repo/docker/types-seed.mjs:ro
+    depends_on:
+      w-resource-management:
+        condition: service_healthy
+      rabbitmq-init:
+        condition: service_completed_successfully
+      admin-seed:
+        condition: service_completed_successfully
     networks:
       - pm-network
 

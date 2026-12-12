@@ -260,7 +260,9 @@ export async function startResourceStack({
       const healthPort = await freePort();
       const directory = sibling(name);
       const serviceQueue =
-        name === 'w-resource-management'
+        name === 'w-authorization'
+          ? `${realm}-authorization`
+          : name === 'w-resource-management'
           ? resourceQueue
           : name === 'w-manage-approval'
             ? approvalQueue

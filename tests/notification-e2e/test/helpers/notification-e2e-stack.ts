@@ -389,7 +389,11 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
       RABBITMQ_DLX: `${identityQueue}.dlx`,
       RABBITMQ_DLQ: `${identityQueue}.dlq`,
     });
-    await startWorker('w-authorization', 'AUTHORIZATION_HOST', {});
+    await startWorker('w-authorization', 'AUTHORIZATION_HOST', {
+      RABBITMQ_QUEUE: `${realm}-authorization`,
+      RABBITMQ_DLX: `${realm}-authorization.dlx`,
+      RABBITMQ_DLQ: `${realm}-authorization.dlq`,
+    });
     await startWorker('w-resource-management', 'RESOURCE_HOST', {
       RABBITMQ_QUEUE: resourceQueue,
       RABBITMQ_DLX: `${resourceQueue}.dlx`,

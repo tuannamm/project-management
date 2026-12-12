@@ -34,3 +34,9 @@
 [submodule "apps/w-dashboard"]
 	path = apps/w-dashboard
 	url = https://github.com/tuannamm/w-dashboard.git
+[submodule "apps/w-index-generator"]
+	path = apps/w-index-generator
+	url = https://github.com/tuannamm/w-index-generator.git
+[submodule "apps/w-dlq-manager"]
+	path = apps/w-dlq-manager
+	url = https://github.com/tuannamm/w-dlq-manager.git

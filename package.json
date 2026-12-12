@@ -39,7 +39,9 @@
     "libs/*",
     "apps/lib-infrastructure/libs/*",
     "tests/*",
-    "apps/w-dashboard"
+    "apps/w-dashboard",
+    "apps/w-index-generator",
+    "apps/w-dlq-manager"
   ],
   "packageManager": "npm@10.9.7"
 }

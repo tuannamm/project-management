@@ -365,6 +365,40 @@ services:
       centrifugo:
         condition: service_healthy
 
+  # Background only: no RPC port, not registered in service discovery.
+  w-index-generator:
+    <<: *service
+    image: pm/w-index-generator
+    build: { <<: *build, args: { APP: w-index-generator } }
+    env_file: docker/env/w-index-generator.env
+    ports:
+      - '9011:9011'
+    healthcheck:
+      <<: *health
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9011/health/ready']
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+  w-dlq-manager:
+    <<: *service
+    image: pm/w-dlq-manager
+    build: { <<: *build, args: { APP: w-dlq-manager } }
+    env_file: docker/env/w-dlq-manager.env
+    ports:
+      - '4011:4011'
+      - '9012:9012'
+    healthcheck:
+      <<: *health
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9012/health/ready']
+    depends_on:
+      service-discovery:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
   api-gateway:
     <<: *service
     image: pm/api-gateway
@@ -393,6 +427,8 @@ services:
       w-activity-log:
         condition: service_healthy
       w-dashboard:
+        condition: service_healthy
+      w-dlq-manager:
         condition: service_healthy
       rabbitmq-init:
         condition: service_completed_successfully

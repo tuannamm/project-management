@@ -1,3 +1,4 @@
+import { createAllTestIndexes } from '../../../index-fixtures';
 import assert from 'node:assert/strict';
 import { createDefaultTypes, type WithDefaultType } from './default-types';
 import { randomUUID } from 'node:crypto';
@@ -155,6 +156,8 @@ export async function startResourceStack({
     auth = await startFakeJwks({ realm });
     rabbitUri = infra.rabbitmq!.uri;
     const dbUri = new URL(infra.mongo!.uri);
+    // Services create no indexes (w-index-generator does); the stack creates the ones its scenarios rely on.
+    await createAllTestIndexes(dbUri.toString());
     async function rawRequest(
       method: string,
       url: string,

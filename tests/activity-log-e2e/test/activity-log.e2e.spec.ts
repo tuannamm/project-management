@@ -1,3 +1,5 @@
+import { createAllTestIndexes } from '../../index-fixtures';
+import { ACTIVITY_LOG_TEST_INDEXES } from '../../../apps/w-activity-log/test/index-specs';
 import 'reflect-metadata';
 import {
   createDefaultTypes,
@@ -237,6 +239,11 @@ describe('Activity Log E2E (6 plan scenarios + real HTTP api-gateway privacy & a
       services: ['mongo', 'rabbitmq'],
     });
     mongoUri = infra.mongo!.uri;
+    // Services create no indexes (w-index-generator does); the stack creates the ones its scenarios rely on.
+    await createAllTestIndexes(
+      mongoUri,
+      ACTIVITY_LOG_TEST_INDEXES.map((spec) => ({ ...spec, collection: activityCollection })),
+    );
     rabbitUri = infra.rabbitmq!.uri;
 
     amqpConn = await amqp.connect(rabbitUri);

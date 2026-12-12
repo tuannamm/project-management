@@ -1,3 +1,5 @@
+import { createAllTestIndexes } from '../../../index-fixtures';
+import { dashboardTestIndexes } from '../../../../apps/w-dashboard/test/index-specs';
 import assert from 'node:assert/strict';
 import { createDefaultTypes, type WithDefaultType } from '../../../resource-e2e/test/helpers/default-types';
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -343,6 +345,16 @@ export async function startDashboardE2EStack(): Promise<DashboardE2EStack> {
         })
       ).ok;
     }, 'service-discovery ready', 20_000);
+
+    // Services create no indexes (w-index-generator does); the stack creates the ones its scenarios rely on.
+    await createAllTestIndexes(
+      dbUri,
+      dashboardTestIndexes({
+        rows: rowsCollection,
+        staging: stagingCollection,
+        journal: journalCollection,
+      }),
+    );
 
     const commonEnv: Record<string, string> = {
       NODE_ENV: 'test',

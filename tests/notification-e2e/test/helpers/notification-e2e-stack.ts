@@ -1,3 +1,4 @@
+import { createAllTestIndexes } from '../../../index-fixtures';
 import assert from 'node:assert/strict';
 import {
   createDefaultTypes,
@@ -240,6 +241,8 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
       },
     });
     const dbUri = infra.mongo!.uri;
+    // Services create no indexes (w-index-generator does); the stack creates the ones its scenarios rely on.
+    await createAllTestIndexes(dbUri);
     const rabbitUri = infra.rabbitmq!.uri;
     const issuer = auth.issuer;
     const actorKeys: ActorKey[] = [

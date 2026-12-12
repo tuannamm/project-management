@@ -1,3 +1,4 @@
+import { createAllTestIndexes } from '../../index-fixtures';
 import { test } from '@jest/globals';
 // Uses a disposable realm/database; does not modify the dev pm realm.
 import assert from 'node:assert/strict';
@@ -207,6 +208,8 @@ test('gateway, identity service and real dependencies', async () => {
     // authorization must coexist without clashing collections or indexes.
     const authorizationMongo = new URL(mongo);
     authorizationMongo.pathname = '/' + database;
+    // Services create no indexes (w-index-generator does); the stack creates the ones its scenarios rely on.
+    await createAllTestIndexes(authorizationMongo.toString());
     // Real entrypoint (dist/main.js), so the e2e exercises the bootstrap that ships.
     authorization = spawn(
       process.execPath,

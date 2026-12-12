@@ -1,3 +1,5 @@
+import { createAllTestIndexes } from '../../index-fixtures';
+import { MANAGE_APPROVAL_TEST_INDEXES } from '../../../apps/w-manage-approval/test/index-specs';
 import 'reflect-metadata';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -420,6 +422,15 @@ describe('w-manage-approval E2E (8 mandatory scenarios via real api-gateway + w-
       const authzMongoUri = infra.mongo!.databaseUri('authz');
       const workerMongoUri = infra.mongo!.databaseUri('worker');
       const publisherMongoUri = infra.mongo!.databaseUri('pub');
+      // Services create no indexes (w-index-generator does); the stack creates the ones its scenarios rely on.
+      await createAllTestIndexes(authzMongoUri);
+      await createAllTestIndexes(
+        workerMongoUri,
+        MANAGE_APPROVAL_TEST_INDEXES.flatMap((spec) => [
+          { ...spec, collection: approvalCollection },
+        ]),
+      );
+      await createAllTestIndexes(publisherMongoUri);
       const rabbitUri = infra.rabbitmq!.uri;
 
       amqpConn = await amqp.connect(rabbitUri);

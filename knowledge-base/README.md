@@ -83,6 +83,12 @@ Mục `#pagination` là sổ tay học tập và thiết kế phân trang dùng 
 Nguồn đặt trong `knowledge-base/projects/pagination/documents/` (`PLAN.md`, `KNOWLEDGE.md`, `HOW-TO.md`, `INTERVIEW-QUESTIONS.md`, `SLIDES.md`); template ở `knowledge-base/projects/pagination/template.html`; đánh dấu ôn tập dùng khóa `pagination-practice-marks`.
 Sinh lại: `node knowledge-base/build-handbook.mjs pagination knowledge-base/projects/pagination/documents`, rồi `node knowledge-base/build.mjs --no-rebuild`.
 
+## Circuit Breaker
+
+Mục `#circuit-breaker` là sổ tay học tập và ôn phỏng vấn về Circuit Breaker gắn với cài đặt thật trong `apps/api-gateway`, gồm 11 bài (0–10): lỗi dây chuyền và vì sao timeout/retry đơn lẻ làm nặng hơn, ba trạng thái Closed/Open/Half-Open (sơ đồ `circuit-breaker-states.svg`) cùng các chiến lược đếm lỗi và minimum throughput, phân loại lỗi hạ tầng vs nghiệp vụ `4xx`, so sánh 7 pattern resilience và thứ tự phối hợp (`Timeout → Retry → Circuit Breaker → Fallback`), fail-fast `503 + Retry-After` cùng fallback và idempotency, vị trí đặt / phạm vi / lưu trạng thái, chi tiết cài đặt thật trong `api-gateway` (sơ đồ `gateway-cb-flow.svg`, per-instance `CircuitRegistry` dùng chung cho HTTP route và `authorization.access.resolve`, đồng hồ `performance.now()`, `generation`, `finally`, env caps, 3 metric OTel và Grafana panel), công cụ thực tế trong ngành (Resilience4j, Polly, Sentinel, gobreaker, opossum, cockatiel, Envoy/Istio Outlier Detection, Linkerd, Kong, APISIX, AWS), vận hành/alert/tuning/testing/sai lầm phổ biến, và khung trả lời phỏng vấn 90 giây; kèm 29 câu luyện tập và 12 slide.
+Phần cài đặt `api-gateway` (bài 7) bám sát mã nguồn và kiểm thử thật (CB-D1..D3); giao tiếp RPC trực tiếp giữa các service worker chưa gắn breaker (theo CB-D1), các bài còn lại là kiến thức tổng quát và công cụ tham chiếu. Nguồn đặt trong `knowledge-base/projects/w-identity/documents/circuit-breaker/`; template ở `knowledge-base/projects/circuit-breaker/template.html`; đánh dấu ôn tập dùng khóa `circuit-breaker-practice-marks`.
+Sinh lại: `node knowledge-base/build-handbook.mjs circuit-breaker knowledge-base/projects/w-identity/documents/circuit-breaker`, rồi `node knowledge-base/build.mjs --no-rebuild`.
+
 ## Thêm project mới
 
 1. Trong `apps/<project>/`: viết `documents/KNOWLEDGE.md`, `INTERVIEW-QUESTIONS.md`, `SLIDES.md`

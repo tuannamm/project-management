@@ -99,5 +99,13 @@
     "docs": "documents",
     "tagline": "Keyset · Anchor · ESR Index · Cursor Invariant · Benchmark P0→P5",
     "category": "Kiến trúc hệ thống"
+  },
+  {
+    "id": "circuit-breaker",
+    "name": "Circuit Breaker",
+    "app": "apps/api-gateway",
+    "docs": "../../knowledge-base/projects/w-identity/documents/circuit-breaker",
+    "tagline": "Closed / Open / Half-Open · Fail-fast · Per-instance · api-gateway · Ôn phỏng vấn",
+    "category": "Kiến trúc hệ thống"
   }
 ]

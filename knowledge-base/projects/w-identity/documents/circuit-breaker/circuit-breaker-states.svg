@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 400" font-family="system-ui,sans-serif" font-size="13">
+<defs>
+  <marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+    <path d="M0,0 L8,4 L0,8z" fill="#475569"/>
+  </marker>
+</defs>
+<rect width="760" height="400" fill="#f8fafc"/>
+<text x="24" y="34" font-size="15" font-weight="700" fill="#0f172a">Vòng đời 3 trạng thái của Circuit Breaker (mặc định api-gateway: 5 lỗi / 30s / 1 probe)</text>
+
+<!-- CLOSED -->
+<rect x="44" y="130" width="190" height="64" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+<text x="139" y="157" text-anchor="middle" font-weight="700" fill="#14532d">CLOSED</text>
+<text x="139" y="177" text-anchor="middle" fill="#166534" font-size="11">state = 0 · đi qua bình thường</text>
+
+<!-- CLOSED self-loop -->
+<path d="M104,130 C104,76 174,76 174,128" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="139" y="72" text-anchor="middle" fill="#334155" font-size="11">thành công hoặc 4xx → failures = 0</text>
+
+<!-- OPEN -->
+<rect x="526" y="130" width="190" height="64" rx="10" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+<text x="621" y="157" text-anchor="middle" font-weight="700" fill="#7f1d1d">OPEN</text>
+<text x="621" y="177" text-anchor="middle" fill="#991b1b" font-size="11">state = 2 · ngắt mạch, fail-fast</text>
+
+<!-- OPEN self-loop -->
+<path d="M586,130 C586,76 656,76 656,128" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="621" y="72" text-anchor="middle" fill="#334155" font-size="11">chưa hết openMs (30s) → 503 + Retry-After</text>
+
+<!-- CLOSED -> OPEN -->
+<line x1="234" y1="162" x2="524" y2="162" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="380" y="152" text-anchor="middle" fill="#334155" font-size="11">đạt ngưỡng lỗi hạ tầng (5 lỗi liên tiếp)</text>
+
+<!-- HALF-OPEN -->
+<rect x="285" y="274" width="190" height="64" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+<text x="380" y="301" text-anchor="middle" font-weight="700" fill="#78350f">HALF-OPEN</text>
+<text x="380" y="321" text-anchor="middle" fill="#92400e" font-size="11">state = 1 · cho đúng 1 probe</text>
+
+<!-- OPEN -> HALF-OPEN -->
+<path d="M621,194 V290 H477" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="612" y="246" text-anchor="end" fill="#334155" font-size="11">hết openMs (30s) → request đầu tiên làm probe</text>
+
+<!-- HALF-OPEN -> OPEN (probe fail) -->
+<path d="M475,320 H668 V196" fill="none" stroke="#dc2626" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="660" y="336" text-anchor="end" fill="#991b1b" font-size="11">probe lỗi → đặt lại openMs (30s)</text>
+
+<!-- HALF-OPEN -> CLOSED (probe ok) -->
+<path d="M285,306 H139 V196" fill="none" stroke="#16a34a" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="148" y="256" fill="#166534" font-size="11">probe thành công (hoặc 4xx)</text>
+<text x="148" y="271" fill="#166534" font-size="11">→ reset failures = 0</text>
+
+<!-- Footer note -->
+<text x="24" y="378" fill="#475569" font-size="12">Request đến khi đang HALF-OPEN bị từ chối ngay (retryMs = 1000ms → Retry-After: 1) để tránh thundering herd.</text>
+</svg>

@@ -6,7 +6,7 @@ jest.setTimeout(180_000);
 it('delivers project submission and decision notifications to the SM and PM', async () => {
   const stack = await startNotificationE2EStack();
   try {
-    const call = async (method: string, url: string, actor: 'senior1' | 'pm' | 'member', body?: unknown, status = 200) => {
+    const call = async (method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, actor: 'senior1' | 'pm' | 'member', body?: unknown, status = 200) => {
       const response = await stack.httpRequest(method, url, actor, body);
       expect(response.statusCode).toBe(status);
       return response.body;

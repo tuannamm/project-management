@@ -39,6 +39,7 @@ export const PLAN_ROUTING_KEYS = [
   'approval_request.approved',
   'approval_request.rejected',
   'task.assigned',
+  'task.due_soon',
   'project.member_added',
   'project.manager_changed',
   'project.submitted',
@@ -443,7 +444,7 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
       20_000,
     );
 
-    // 8. Bind the 6 plan routing keys manually onto queue w-notification (operator simulation)
+    // 8. Bind the plan routing keys manually onto queue w-notification (operator simulation)
     amqpConn = await amqp.connect(rabbitUri);
     amqpConn.on('error', () => undefined);
     amqpChannel = await amqpConn.createConfirmChannel();

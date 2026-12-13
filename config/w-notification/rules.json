@@ -206,5 +206,41 @@
       "type": "project",
       "id": "data.projectId"
     }
+  },
+  {
+    "event": "task.due_soon",
+    "version": 1,
+    "recipients": [
+      {
+        "fromField": "data.assigneeId",
+        "when": [
+          {
+            "field": "data.assigneeId",
+            "exists": true
+          }
+        ]
+      },
+      {
+        "fromField": "data.managerId",
+        "when": [
+          {
+            "field": "data.managerId",
+            "exists": true
+          }
+        ]
+      }
+    ],
+    "excludeActor": false,
+    "template": "task.due_soon",
+    "params": {
+      "taskKey": "data.taskKey",
+      "title": "data.title",
+      "dueDate": "data.dueDate",
+      "daysLeft": "data.daysLeft"
+    },
+    "link": {
+      "type": "task",
+      "id": "data.taskId"
+    }
   }
 ]

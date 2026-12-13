@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Page } from '@lib-infrastructure/pagination';
 import type { NotificationView } from 'w-notification';
 import type { CentrifugoTestClient } from 'w-notification/testing';
@@ -1034,5 +1035,193 @@ describe('notification E2E (8 scenarios via real HTTP api-gateway + fake JWKS + 
       200,
       'admin should not receive member channel notification',
     );
+  });
+
+  it('Scenario 9: task.due_soon notifies assignee and PM once each with localized vi/en content, and notifies once when assignee == PM', async () => {
+    await ensureLiveClients(['member', 'pm']);
+    clients.member.clearBufferedPublications();
+    clients.pm.clearBufferedPublications();
+
+    // 9a. Distinct assignee (member) and PM (pm) -> each gets 1 localized notification + realtime push
+    const taskId = randomUUID();
+    const eventId = randomUUID();
+    await stack.publishRawEvent('task.due_soon', {
+      id: eventId,
+      type: 'task',
+      action: 'due_soon',
+      version: 1,
+      source: 'w-resource-management',
+      occurredAt: new Date().toISOString(),
+      correlationId: `corr-${eventId}`,
+      actor: { type: 'system', id: 'w-resource-management' },
+      data: {
+        taskId,
+        taskKey: `${mainProject.key}-12`,
+        title: 'Hoàn thiện API',
+        projectId: mainProject.id,
+        projectName: mainProject.name,
+        dueDate: '2026-12-15',
+        daysLeft: 2,
+        assigneeId: stack.users.member.id,
+        managerId: stack.users.pm.id,
+      },
+    });
+
+    const expectedVi = {
+      title: 'Task sắp đến hạn',
+      body: `${mainProject.key}-12 “Hoàn thiện API” còn 2 ngày đến hạn (15/12)`,
+    };
+    const expectedEn = {
+      title: 'Task due soon',
+      body: `${mainProject.key}-12 “Hoàn thiện API” is due in 2 days (Dec 15)`,
+    };
+
+    const [memberPub, pmPub] = await Promise.all([
+      clients.member.waitForPublication(
+        (p) =>
+          p.data.kind === 'created' &&
+          p.data.notification.sourceEventId === eventId,
+        15_000,
+        'assignee task.due_soon realtime publication',
+      ),
+      clients.pm.waitForPublication(
+        (p) =>
+          p.data.kind === 'created' &&
+          p.data.notification.sourceEventId === eventId,
+        15_000,
+        'pm task.due_soon realtime publication',
+      ),
+    ]);
+
+    expect(memberPub.data).toMatchObject({
+      kind: 'created',
+      notification: {
+        userId: stack.users.member.id,
+        template: 'task.due_soon',
+        content: { vi: expectedVi, en: expectedEn },
+        link: { type: 'task', id: taskId },
+      },
+    });
+    expect(pmPub.data).toMatchObject({
+      kind: 'created',
+      notification: {
+        userId: stack.users.pm.id,
+        template: 'task.due_soon',
+        content: { vi: expectedVi, en: expectedEn },
+        link: { type: 'task', id: taskId },
+      },
+    });
+
+    const [memberPage, pmPage] = await Promise.all([
+      listNotifications('member', 'limit=20'),
+      listNotifications('pm', 'limit=20'),
+    ]);
+    const memberNotifs = memberPage.items.filter(
+      (item) => item.sourceEventId === eventId,
+    );
+    const pmNotifs = pmPage.items.filter(
+      (item) => item.sourceEventId === eventId,
+    );
+    expect(memberNotifs).toHaveLength(1);
+    expect(pmNotifs).toHaveLength(1);
+    expect(memberNotifs[0]).toMatchObject({
+      template: 'task.due_soon',
+      content: { vi: expectedVi, en: expectedEn },
+      link: { type: 'task', id: taskId },
+    });
+    expect(pmNotifs[0]).toMatchObject({
+      template: 'task.due_soon',
+      content: { vi: expectedVi, en: expectedEn },
+      link: { type: 'task', id: taskId },
+    });
+    expect(
+      await stack.notificationsCol.countDocuments({ sourceEventId: eventId }),
+    ).toBe(2);
+
+    // 9b. Same person (assignee == PM) -> deduplicated to 1 notification + 1 realtime push
+    clients.member.clearBufferedPublications();
+    clients.pm.clearBufferedPublications();
+
+    const sameTaskId = randomUUID();
+    const sameEventId = randomUUID();
+    await stack.publishRawEvent('task.due_soon', {
+      id: sameEventId,
+      type: 'task',
+      action: 'due_soon',
+      version: 1,
+      source: 'w-resource-management',
+      occurredAt: new Date().toISOString(),
+      correlationId: `corr-${sameEventId}`,
+      actor: { type: 'system', id: 'w-resource-management' },
+      data: {
+        taskId: sameTaskId,
+        taskKey: `${mainProject.key}-13`,
+        title: 'Kiểm thử cuối',
+        projectId: mainProject.id,
+        projectName: mainProject.name,
+        dueDate: '2026-12-15',
+        daysLeft: 1,
+        assigneeId: stack.users.pm.id,
+        managerId: stack.users.pm.id,
+      },
+    });
+
+    const sameExpectedVi = {
+      title: 'Task sắp đến hạn',
+      body: `${mainProject.key}-13 “Kiểm thử cuối” còn 1 ngày đến hạn (15/12)`,
+    };
+    const sameExpectedEn = {
+      title: 'Task due soon',
+      body: `${mainProject.key}-13 “Kiểm thử cuối” is due in 1 day (Dec 15)`,
+    };
+
+    const samePub = await clients.pm.waitForPublication(
+      (p) =>
+        p.data.kind === 'created' &&
+        p.data.notification.sourceEventId === sameEventId,
+      15_000,
+      'deduplicated pm task.due_soon realtime publication',
+    );
+    expect(samePub.data).toMatchObject({
+      kind: 'created',
+      notification: {
+        userId: stack.users.pm.id,
+        template: 'task.due_soon',
+        content: { vi: sameExpectedVi, en: sameExpectedEn },
+        link: { type: 'task', id: sameTaskId },
+      },
+    });
+
+    await clients.pm.assertNoPublication(
+      (p) =>
+        p.data.kind === 'created' &&
+        p.data.notification.sourceEventId === sameEventId,
+      400,
+      'duplicate pm task.due_soon realtime publication when assignee == PM',
+    );
+    await clients.member.assertNoPublication(
+      (p) =>
+        p.data.kind === 'created' &&
+        p.data.notification.sourceEventId === sameEventId,
+      200,
+      'member should not receive task.due_soon when assignee == PM',
+    );
+
+    const pmSamePage = await listNotifications('pm', 'limit=20');
+    const pmSameNotifs = pmSamePage.items.filter(
+      (item) => item.sourceEventId === sameEventId,
+    );
+    expect(pmSameNotifs).toHaveLength(1);
+    expect(pmSameNotifs[0]).toMatchObject({
+      template: 'task.due_soon',
+      content: { vi: sameExpectedVi, en: sameExpectedEn },
+      link: { type: 'task', id: sameTaskId },
+    });
+    expect(
+      await stack.notificationsCol.countDocuments({
+        sourceEventId: sameEventId,
+      }),
+    ).toBe(1);
+    expect(await stack.getNotificationDlqCount()).toBe(0);
   });
 });

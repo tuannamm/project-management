@@ -427,6 +427,23 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  # Background only: no RPC port, not registered in service discovery.
+  w-job-scheduler:
+    <<: *service
+    image: pm/w-job-scheduler
+    build: { <<: *build, args: { APP: w-job-scheduler } }
+    env_file: docker/env/w-job-scheduler.env
+    ports:
+      - '9013:9013'
+    healthcheck:
+      <<: *health
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9013/health/ready']
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
   api-gateway:
     <<: *service
     image: pm/api-gateway

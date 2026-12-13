@@ -35,6 +35,9 @@
     },
     {
       "path": "./apps/lib-infrastructure/libs/events"
+    },
+    {
+      "path": "./apps/lib-infrastructure/libs/observability"
     }
   ],
   "compilerOptions": {}

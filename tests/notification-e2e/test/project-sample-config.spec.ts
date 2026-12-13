@@ -39,12 +39,12 @@ describe('project sample notification config', () => {
   const rules = parseRules(readJson(RULES_PATH), templates);
 
   it('parses the real rules.json and templates.json without errors', () => {
-    expect(templates.size).toBe(9);
-    expect(parseTemplates(localized.en).size).toBe(9);
+    expect(templates.size).toBe(10);
+    expect(parseTemplates(localized.en).size).toBe(10);
     expect(
       parseRules(readJson(RULES_PATH), parseTemplates(localized.en)),
-    ).toHaveLength(9);
-    expect(rules).toHaveLength(9);
+    ).toHaveLength(10);
+    expect(rules).toHaveLength(10);
     expect(rules.map((rule) => rule.event).sort()).toEqual([
       'approval_request.approved',
       'approval_request.created',
@@ -55,6 +55,7 @@ describe('project sample notification config', () => {
       'project.review_rejected',
       'project.submitted',
       'task.assigned',
+      'task.due_soon',
     ]);
   });
 
@@ -177,6 +178,28 @@ describe('project sample notification config', () => {
         expectedPermissions: [],
       },
       {
+        event: 'task.due_soon',
+        envelope: {
+          type: 'task',
+          action: 'due_soon',
+          version: 1,
+          actor: { type: 'system', id: 'w-resource-management' },
+          data: {
+            taskId: 'task-12',
+            taskKey: 'PRJ-12',
+            title: 'Hoàn thiện API',
+            projectId: 'proj-9',
+            projectName: 'Dự án Alpha',
+            dueDate: '2026-12-15',
+            daysLeft: 2,
+            assigneeId: 'u-dev-1',
+            managerId: 'u-manager-1',
+          },
+        },
+        expectedUserIds: ['u-dev-1', 'u-manager-1'],
+        expectedPermissions: [],
+      },
+      {
         event: 'project.member_added',
         envelope: {
           type: 'project',
@@ -292,9 +315,78 @@ describe('project sample notification config', () => {
     expect(matchRules(rules, envelope)).toEqual([]);
   });
 
-  it('excludes the actor from notification recipients', async () => {
+  it('renders localized task.due_soon content, skips null recipients, and deduplicates same user', async () => {
+    const enTemplates = parseTemplates(localized.en);
+    const envelope: RuleEvaluationEnvelope = {
+      type: 'task',
+      action: 'due_soon',
+      version: 1,
+      actor: { type: 'system', id: 'w-resource-management' },
+      data: {
+        taskId: 'task-12',
+        taskKey: 'PRJ-12',
+        title: 'Hoàn thiện API',
+        projectId: 'proj-9',
+        projectName: 'Dự án Alpha',
+        dueDate: '2026-12-15',
+        daysLeft: 2,
+        assigneeId: null,
+        managerId: 'u-manager-1',
+      },
+    };
+    const [rule] = matchRules(rules, envelope);
+    expect(rule).toBeDefined();
+
+    const plan = extractRuleExecutionPlan(rule, envelope);
+    expect(plan.explicitUserIds).toEqual(['u-manager-1']);
+    expect(plan.link).toEqual({ type: 'task', id: 'task-12' });
+
+    expect(renderTemplate(templates, rule.template, plan.params, envelope, 'vi')).toEqual({
+      title: 'Task sắp đến hạn',
+      body: 'PRJ-12 “Hoàn thiện API” còn 2 ngày đến hạn (15/12)',
+    });
+    const enTwoDays = renderTemplate(enTemplates, rule.template, plan.params, envelope, 'en');
+    expect(enTwoDays).toEqual({
+      title: 'Task due soon',
+      body: 'PRJ-12 “Hoàn thiện API” is due in 2 days (Dec 15)',
+    });
+    const enAscii = renderTemplate(
+      enTemplates,
+      rule.template,
+      { ...plan.params, title: 'Complete API' },
+      envelope,
+      'en',
+    );
+    expect(enAscii.title).not.toMatch(VIETNAMESE_DIACRITICS_RE);
+    expect(enAscii.body).not.toMatch(VIETNAMESE_DIACRITICS_RE);
+
+    const enOneDay = renderTemplate(
+      enTemplates,
+      rule.template,
+      { ...plan.params, daysLeft: 1 },
+      envelope,
+      'en',
+    );
+    expect(enOneDay.body).toBe('PRJ-12 “Hoàn thiện API” is due in 1 day (Dec 15)');
+
+    const samePersonEnvelope: RuleEvaluationEnvelope = {
+      ...envelope,
+      data: { ...envelope.data, assigneeId: 'u-manager-1', managerId: 'u-manager-1' },
+    };
+    const samePlan = extractRuleExecutionPlan(rule, samePersonEnvelope);
+    const expanded = await new RecipientExpander().expand({
+      explicitUserIds: samePlan.explicitUserIds,
+      permissions: samePlan.permissions,
+      excludeActor: rule.excludeActor,
+      actor: samePersonEnvelope.actor,
+    });
+    expect(expanded).toEqual(['u-manager-1']);
+  });
+
+  it('excludes human actors on user-triggered rules and keeps system due-soon recipients', async () => {
+    const SYSTEM_EVENTS = new Set(['task.due_soon']);
     for (const rule of rules) {
-      expect(rule.excludeActor).toBe(true);
+      expect(rule.excludeActor).toBe(!SYSTEM_EVENTS.has(rule.event));
     }
 
     const envelope: RuleEvaluationEnvelope = {
@@ -322,5 +414,33 @@ describe('project sample notification config', () => {
       actor: envelope.actor,
     });
     expect(recipients).toEqual([]);
+
+    const dueSoonEnvelope: RuleEvaluationEnvelope = {
+      type: 'task',
+      action: 'due_soon',
+      version: 1,
+      actor: { type: 'user', id: 'u-manager-1' },
+      data: {
+        taskId: 'task-12',
+        taskKey: 'PRJ-12',
+        title: 'Hoàn thiện API',
+        projectId: 'proj-9',
+        projectName: 'Dự án Alpha',
+        dueDate: '2026-12-15',
+        daysLeft: 2,
+        assigneeId: 'u-manager-1',
+        managerId: 'u-manager-1',
+      },
+    };
+    const [dueSoonRule] = matchRules(rules, dueSoonEnvelope);
+    expect(dueSoonRule).toBeDefined();
+    const dueSoonPlan = extractRuleExecutionPlan(dueSoonRule, dueSoonEnvelope);
+    const dueSoonRecipients = await new RecipientExpander().expand({
+      explicitUserIds: dueSoonPlan.explicitUserIds,
+      permissions: dueSoonPlan.permissions,
+      excludeActor: dueSoonRule.excludeActor,
+      actor: dueSoonEnvelope.actor,
+    });
+    expect(dueSoonRecipients).toEqual(['u-manager-1']);
   });
 });

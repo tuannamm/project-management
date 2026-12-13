@@ -16,6 +16,16 @@
       "title": "Được giao công việc",
       "body": "Bạn được giao công việc \"{{taskTitle}}\" trong dự án {{projectName}}"
     },
+    "task.due_soon": {
+      "title": "Task sắp đến hạn",
+      "body": "{{taskKey}} “{{title}}” còn {{daysLeft}} ngày đến hạn ({{dueDate}})",
+      "format": {
+        "dueDate": {
+          "type": "date",
+          "style": "dd/MM"
+        }
+      }
+    },
     "project.member_added": {
       "title": "Được thêm vào dự án",
       "body": "Bạn đã được thêm vào dự án {{projectName}}"
@@ -64,6 +74,23 @@
     "task.assigned": {
       "title": "Task assigned",
       "body": "You were assigned task \"{{taskTitle}}\" in project {{projectName}}"
+    },
+    "task.due_soon": {
+      "title": "Task due soon",
+      "body": "{{taskKey}} “{{title}}” is due in {{daysLeft}} ({{dueDate}})",
+      "format": {
+        "daysLeft": {
+          "type": "plural",
+          "locale": "en",
+          "one": "{{value}} day",
+          "other": "{{value}} days"
+        },
+        "dueDate": {
+          "type": "date",
+          "locale": "en",
+          "style": "monthDay"
+        }
+      }
     },
     "project.member_added": {
       "title": "Added to project",

@@ -40,3 +40,6 @@
 [submodule "apps/w-dlq-manager"]
 	path = apps/w-dlq-manager
 	url = https://github.com/tuannamm/w-dlq-manager.git
+[submodule "apps/w-job-scheduler"]
+	path = apps/w-job-scheduler
+	url = https://github.com/tuannamm/w-job-scheduler.git

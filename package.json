@@ -53,6 +53,7 @@
     "tests/*",
     "apps/w-dashboard",
     "apps/w-index-generator",
+    "apps/w-job-scheduler",
     "apps/w-dlq-manager"
   ],
   "packageManager": "npm@10.9.7"

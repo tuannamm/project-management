@@ -2,25 +2,23 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { createGetKcContextMock } from 'keycloakify/login/KcContext';
 import KcPage from './KcPage';
 
-const { getKcContextMock } = createGetKcContextMock({
-  kcContextExtension: { themeName: 'project-management', properties: {} },
-  kcContextExtensionPerPage: {},
-});
-
-const meta = { title: 'Keycloak/Login', component: KcPage } satisfies Meta<typeof KcPage>;
+const { getKcContextMock } = createGetKcContextMock({ kcContextExtension: { themeName: 'project-management', properties: {} }, kcContextExtensionPerPage: {} });
+const meta = { title: 'Keycloak/Pages', component: KcPage } satisfies Meta<typeof KcPage>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-
-export const Login: Story = { args: { kcContext: getKcContextMock({ pageId: 'login.ftl' }) } };
-export const InvalidCredentials: Story = {
-  args: { kcContext: getKcContextMock({ pageId: 'login.ftl', overrides: {
-    login: { username: 'user@example.com' },
-    messagesPerField: {
-      existsError: (...fields: string[]) => fields.some(field => field === 'username' || field === 'password'),
-      get: (field: string) => field === 'username' || field === 'password' ? 'Invalid username or password.' : '',
-    },
-  } }) },
-};
+const locale = (currentLanguageTag: string) => ({ currentLanguageTag, supported: [{ languageTag: 'vi', label: 'Tiếng Việt', url: '?kc_locale=vi' }, { languageTag: 'en', label: 'English', url: '?kc_locale=en' }] });
+export const LoginVi: Story = { args: { kcContext: getKcContextMock({ pageId: 'login.ftl', overrides: { locale: locale('vi') } }) } };
+export const LoginEn: Story = { args: { kcContext: getKcContextMock({ pageId: 'login.ftl', overrides: { locale: locale('en') } }) } };
+export const WrongPasswordVi: Story = { args: { kcContext: getKcContextMock({ pageId: 'login.ftl', overrides: { locale: locale('vi'), message: { type: 'error', summary: 'Tên đăng nhập hoặc mật khẩu không đúng.' } } }) } };
+export const WrongPasswordEn: Story = { args: { kcContext: getKcContextMock({ pageId: 'login.ftl', overrides: { locale: locale('en'), message: { type: 'error', summary: 'Invalid username or password.' } } }) } };
+export const ResetVi: Story = { args: { kcContext: getKcContextMock({ pageId: 'login-reset-password.ftl', overrides: { locale: locale('vi') } }) } };
+export const ResetEn: Story = { args: { kcContext: getKcContextMock({ pageId: 'login-reset-password.ftl', overrides: { locale: locale('en') } }) } };
+export const UpdateVi: Story = { args: { kcContext: getKcContextMock({ pageId: 'login-update-password.ftl', overrides: { locale: locale('vi') } }) } };
+export const UpdateEn: Story = { args: { kcContext: getKcContextMock({ pageId: 'login-update-password.ftl', overrides: { locale: locale('en') } }) } };
+export const ErrorVi: Story = { args: { kcContext: getKcContextMock({ pageId: 'error.ftl', overrides: { locale: locale('vi') } }) } };
+export const ErrorEn: Story = { args: { kcContext: getKcContextMock({ pageId: 'error.ftl', overrides: { locale: locale('en') } }) } };
+export const InfoVi: Story = { args: { kcContext: getKcContextMock({ pageId: 'info.ftl', overrides: { locale: locale('vi') } }) } };
+export const InfoEn: Story = { args: { kcContext: getKcContextMock({ pageId: 'info.ftl', overrides: { locale: locale('en') } }) } };
+export const ExpiredVi: Story = { args: { kcContext: getKcContextMock({ pageId: 'login-page-expired.ftl', overrides: { locale: locale('vi') } }) } };
+export const ExpiredEn: Story = { args: { kcContext: getKcContextMock({ pageId: 'login-page-expired.ftl', overrides: { locale: locale('en') } }) } };
 export const Registration: Story = { args: { kcContext: getKcContextMock({ pageId: 'register.ftl' }) } };
-export const ResetPassword: Story = { args: { kcContext: getKcContextMock({ pageId: 'login-reset-password.ftl' }) } };
-export const OneTimePassword: Story = { args: { kcContext: getKcContextMock({ pageId: 'login-otp.ftl' }) } };

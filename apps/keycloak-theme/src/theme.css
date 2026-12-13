@@ -1,5 +1,32 @@
-body { font-family: var(--dtx-font, sans-serif); }
-.login-pf body { background: linear-gradient(135deg, #edf5fd, #f8fafc); }
-.login-pf-page .card-pf { border-top: 4px solid #2582d7; border-radius: 12px; box-shadow: 0 12px 36px #173b5d1a; }
-#kc-form-login .dtx-input { width: 100%; }
-#kc-form-buttons .dtx-btn { width: 100%; justify-content: center; }
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: var(--dtx-font, Arial, sans-serif); color: #1b1a1f; background: #fff; line-height: 1.5; }
+a { color: #135e9f; }
+a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid #2582d7; outline-offset: 3px; }
+.theme-shell { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(420px, 1fr); }
+.theme-brand { background: #26385d; color: white; padding: clamp(40px, 6vw, 96px); display: flex; flex-direction: column; justify-content: center; gap: 50px; }
+.theme-brand .theme-brand-title { font-size: clamp(2rem, 3.5vw, 3.3rem); line-height: 1.15; max-width: 550px; margin: 18px 0; }
+.theme-brand p { font-size: 1.1rem; max-width: 470px; }
+.theme-brand .theme-eyebrow { font-size: .8rem; letter-spacing: .15em; font-weight: 700; }
+.theme-art { width: min(100%, 440px); }
+.theme-main { position: relative; display: flex; align-items: center; justify-content: center; padding: 96px 40px 64px; }
+.theme-languages { position: absolute; top: 28px; right: 40px; display: flex; gap: 16px; font-size: .875rem; font-weight: 700; }
+.theme-languages a { padding: 8px 2px; text-decoration: none; }
+.theme-languages a[aria-current] { border-bottom: 2px solid #135e9f; }
+.theme-content { width: min(100%, 420px); }
+.theme-content h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 32px; }
+.theme-content form { display: grid; gap: 20px; }
+.theme-content label { display: block; font-weight: 600; margin-bottom: 7px; }
+.theme-content input:not([type=checkbox]):not([type=hidden]):not([type=submit]) { width: 100%; min-height: 46px; border: 1px solid #8c95a3; border-radius: 6px; padding: 10px 12px; font: inherit; background: white; color: #1b1a1f; }
+.theme-content input[type=checkbox] { margin-right: 8px; }
+.theme-content .checkbox label { font-weight: 400; }
+.theme-content .pf-v5-c-input-group, .theme-content .pf-c-input-group { display: flex; }
+.theme-content .pf-v5-c-input-group button, .theme-content .pf-c-input-group button { flex: none; border: 1px solid #8c95a3; border-radius: 6px; background: white; color: #135e9f; padding: 0 12px; cursor: pointer; }
+.theme-content button[type=submit], .theme-content input[type=submit] { min-height: 46px; width: 100%; background: #1a6fbf; color: white; border: 0; border-radius: 6px; font: inherit; font-weight: 700; cursor: pointer; }
+.theme-content button:disabled { opacity: .7; }
+.theme-content form > div, .theme-content #kc-form-wrapper form > div { margin-bottom: 12px; }
+.theme-message, .theme-content [id^=input-error] { color: #a12424; }
+.theme-message { background: #fff1f1; border-radius: 6px; padding: 12px; margin-bottom: 20px; }
+.theme-message-success, .theme-message-info { color: #135e9f; background: #edf5fd; }
+.theme-info { margin-top: 24px; color: #55575c; }
+@media (max-width: 767px) { .theme-shell { display: block; } .theme-brand { display: none; } .theme-main { min-height: 100vh; padding: 96px 24px 48px; } .theme-languages { right: 24px; } }

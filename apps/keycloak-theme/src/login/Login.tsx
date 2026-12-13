@@ -51,7 +51,7 @@ export default function Login(props: PageProps<Extract<KcContext, { pageId: "log
                     <div id="kc-registration">
                         <span>
                             {msg("noAccount")}{" "}
-                            <a tabIndex={8} href={url.registrationUrl}>
+                            <a href={url.registrationUrl}>
                                 {msg("doRegister")}
                             </a>
                         </span>
@@ -112,7 +112,6 @@ export default function Login(props: PageProps<Extract<KcContext, { pageId: "log
                                               : msg("email")}
                                     </label>
                                     <Input
-                                        tabIndex={2}
                                         id="username"
                                         className={kcClsx("kcInputClass")}
                                         name="username"
@@ -121,6 +120,7 @@ export default function Login(props: PageProps<Extract<KcContext, { pageId: "log
                                         autoFocus
                                         autoComplete={enableWebAuthnConditionalUI ? "username webauthn" : "username"}
                                         aria-invalid={messagesPerField.existsError("username", "password")}
+                                        aria-describedby={messagesPerField.existsError("username", "password") ? "input-error" : undefined}
                                     />
                                     {messagesPerField.existsError("username", "password") && (
                                         <span
@@ -141,13 +141,13 @@ export default function Login(props: PageProps<Extract<KcContext, { pageId: "log
                                 </label>
                                 <PasswordWrapper kcClsx={kcClsx} i18n={i18n} passwordInputId="password">
                                     <Input
-                                        tabIndex={3}
                                         id="password"
                                         className={kcClsx("kcInputClass")}
                                         name="password"
                                         type="password"
                                         autoComplete="current-password"
                                         aria-invalid={messagesPerField.existsError("username", "password")}
+                                        aria-describedby={messagesPerField.existsError("username", "password") ? "input-error" : undefined}
                                     />
                                 </PasswordWrapper>
                                 {usernameHidden && messagesPerField.existsError("username", "password") && (
@@ -168,7 +168,6 @@ export default function Login(props: PageProps<Extract<KcContext, { pageId: "log
                                         <div className="checkbox">
                                             <label>
                                                 <input
-                                                    tabIndex={5}
                                                     id="rememberMe"
                                                     name="rememberMe"
                                                     type="checkbox"
@@ -182,7 +181,7 @@ export default function Login(props: PageProps<Extract<KcContext, { pageId: "log
                                 <div className={kcClsx("kcFormOptionsWrapperClass")}>
                                     {realm.resetPasswordAllowed && (
                                         <span>
-                                            <a tabIndex={6} href={url.loginResetCredentialsUrl}>
+                                            <a href={url.loginResetCredentialsUrl}>
                                                 {msg("doForgotPassword")}
                                             </a>
                                         </span>
@@ -193,13 +192,12 @@ export default function Login(props: PageProps<Extract<KcContext, { pageId: "log
                             <div id="kc-form-buttons" className={kcClsx("kcFormGroupClass")}>
                                 <input type="hidden" id="id-hidden-input" name="credentialId" value={auth.selectedCredential} />
                                 <Button
-                                    tabIndex={7}
                                     disabled={isLoginButtonDisabled}
                                     className={kcClsx("kcButtonClass", "kcButtonPrimaryClass", "kcButtonBlockClass", "kcButtonLargeClass")}
                                     name="login"
                                     id="kc-login"
                                     type="submit"
-                                >{msgStr("doLogIn")}</Button>
+                                >{isLoginButtonDisabled ? msgStr("signingIn" as never) : msgStr("doLogIn")}</Button>
                             </div>
                         </form>
                     )}
@@ -255,9 +253,8 @@ function PasswordWrapper(props: { kcClsx: KcClsx; i18n: I18n; passwordInputId: s
                 aria-label={msgStr(isPasswordRevealed ? "hidePassword" : "showPassword")}
                 aria-controls={passwordInputId}
                 onClick={toggleIsPasswordRevealed}
-                tabIndex={4}
             >
-                <i className={kcClsx(isPasswordRevealed ? "kcFormPasswordVisibilityIconHide" : "kcFormPasswordVisibilityIconShow")} aria-hidden />
+                {msgStr(isPasswordRevealed ? "hidePassword" : "showPassword")}
             </button>
         </div>
     );

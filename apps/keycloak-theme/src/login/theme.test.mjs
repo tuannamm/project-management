@@ -23,7 +23,7 @@ const stories = await vite.ssrLoadModule('/src/login/KcPage.stories.tsx');
 const KcPage = (await vite.ssrLoadModule('/src/login/KcPage.tsx')).default;
 const root = createRoot(document.getElementById('root'));
 after(async () => { await act(() => root.unmount()); await vite.close(); dom.window.close(); });
-for (const name of ['LoginVi', 'LoginEn', 'ResetVi', 'ResetEn', 'UpdateVi', 'UpdateEn', 'ErrorVi', 'ErrorEn', 'InfoVi', 'InfoEn', 'ExpiredVi', 'ExpiredEn']) {
+for (const name of ['LoginVi', 'LoginEn', 'ResetVi', 'ResetEn', 'UpdateVi', 'UpdateEn', 'TemporaryPasswordEn', 'ErrorVi', 'ErrorEn', 'InfoVi', 'InfoEn', 'ExpiredVi', 'ExpiredEn']) {
   test(`${name} renders with language links`, async () => {
     await act(async () => { root.render(React.createElement(KcPage, { ...stories[name].args, key: name })); await new Promise(resolve => setTimeout(resolve, 30)); });
     assert.ok(document.querySelector('main h1'));
@@ -36,14 +36,30 @@ test('login shows Keycloak error', async () => {
   assert.match(document.querySelector('[role="alert"]').textContent, /Invalid username or password/);
 });
 
-test('English locale persists in login, recovery links and recovery form posts', async () => {
+test('login has no reset entry and update form posts in English', async () => {
   await act(async () => { root.render(React.createElement(KcPage, { ...stories.LoginEn.args, key: 'locale-login' })); });
   assert.equal(new URL(document.querySelector('#kc-form-login').action).searchParams.get('kc_locale'), 'en');
-  const resetLink = [...document.querySelectorAll('a')].find(a => a.textContent.includes('Forgot'));
-  assert.equal(new URL(resetLink.href).searchParams.get('kc_locale'), 'en');
-  await act(async () => { root.render(React.createElement(KcPage, { ...stories.ResetEn.args, key: 'locale-reset' })); });
-  assert.equal(new URL(document.querySelector('main form').action).searchParams.get('kc_locale'), 'en');
-  assert.equal(new URL(document.querySelector('main form a').href).searchParams.get('kc_locale'), 'en');
+  assert.equal([...document.querySelectorAll('a')].some(a => /forgot|reset/i.test(a.textContent)), false);
+  assert.equal(JSON.parse(readFileSync(new URL('../../../../docker/keycloak/pm-realm.json', import.meta.url), 'utf8')).resetPasswordAllowed, false);
+  await act(async () => { root.render(React.createElement(KcPage, { ...stories.UpdateEn.args, key: 'locale-update' })); });
+  const form = document.querySelector('main form');
+  assert.equal(form.method, 'post');
+  assert.equal(new URL(form.action).searchParams.get('kc_locale'), 'en');
+  assert.ok(form.querySelector('[name="password-new"]'));
+  assert.ok(form.querySelector('[name="password-confirm"]'));
+  for (const id of ['password-new', 'password-confirm']) {
+    const button = form.querySelector(`button[aria-controls="${id}"]`);
+    await act(async () => button.click());
+    assert.equal(form.querySelector(`#${id}`).type, 'text');
+  }
+});
+
+test('update password field errors appear in an alert', async () => {
+  const context = stories.UpdateEn.args.kcContext;
+  const messagesPerField = { ...context.messagesPerField, existsError: (...fields) => fields.includes('password'), get: () => 'Password is too short', getFirstError: () => 'Password is too short' };
+  await act(async () => { root.render(React.createElement(KcPage, { kcContext: { ...context, messagesPerField }, key: 'update-error' })); });
+  assert.match(document.querySelector('[role="alert"]').textContent, /Password is too short/);
+  assert.equal(document.querySelector('#password-new').getAttribute('aria-invalid'), 'true');
 });
 
 test('Vietnamese messages include every legacy server translation', async () => {

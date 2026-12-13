@@ -15,6 +15,7 @@ export const ResetVi: Story = { args: { kcContext: getKcContextMock({ pageId: 'l
 export const ResetEn: Story = { args: { kcContext: getKcContextMock({ pageId: 'login-reset-password.ftl', overrides: { locale: locale('en') } }) } };
 export const UpdateVi: Story = { args: { kcContext: getKcContextMock({ pageId: 'login-update-password.ftl', overrides: { locale: locale('vi') } }) } };
 export const UpdateEn: Story = { args: { kcContext: getKcContextMock({ pageId: 'login-update-password.ftl', overrides: { locale: locale('en') } }) } };
+export const TemporaryPasswordEn: Story = { args: { kcContext: getKcContextMock({ pageId: 'login-update-password.ftl', overrides: { locale: locale('en'), message: { type: 'warning', summary: 'You need to change your password to activate your account.' } } }) } };
 export const ErrorVi: Story = { args: { kcContext: getKcContextMock({ pageId: 'error.ftl', overrides: { locale: locale('vi') } }) } };
 export const ErrorEn: Story = { args: { kcContext: getKcContextMock({ pageId: 'error.ftl', overrides: { locale: locale('en') } }) } };
 export const InfoVi: Story = { args: { kcContext: getKcContextMock({ pageId: 'info.ftl', overrides: { locale: locale('vi') } }) } };

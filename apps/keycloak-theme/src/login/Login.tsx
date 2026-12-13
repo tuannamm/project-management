@@ -11,6 +11,7 @@ import type { PageProps } from "keycloakify/login/pages/PageProps";
 import { getKcClsx, type KcClsx } from "keycloakify/login/lib/kcClsx";
 import type { KcContext } from "keycloakify/login/KcContext";
 import type { I18n } from "keycloakify/login/i18n";
+import { UserRound, LockKeyhole, Eye, EyeOff } from "lucide-react";
 import { Button, Input } from "@dtx/ui";
 import { useScript } from "keycloakify/login/pages/Login.useScript";
 
@@ -44,7 +45,7 @@ export default function Login(props: PageProps<Extract<KcContext, { pageId: "log
             doUseDefaultCss={doUseDefaultCss}
             classes={classes}
             displayMessage={!messagesPerField.existsError("username", "password")}
-            headerNode={msg("loginAccountTitle")}
+            headerNode={msg("doLogIn")}
             displayInfo={realm.password && realm.registrationAllowed && !registrationDisabled}
             infoNode={
                 <div id="kc-registration-container">
@@ -111,7 +112,8 @@ export default function Login(props: PageProps<Extract<KcContext, { pageId: "log
                                               ? msg("usernameOrEmail")
                                               : msg("email")}
                                     </label>
-                                    <Input
+                                    <div className="theme-field"><UserRound aria-hidden="true" size={18}/><Input
+                                        placeholder={msgStr("usernamePlaceholder" as never)}
                                         id="username"
                                         className={kcClsx("kcInputClass")}
                                         name="username"
@@ -122,6 +124,7 @@ export default function Login(props: PageProps<Extract<KcContext, { pageId: "log
                                         aria-invalid={messagesPerField.existsError("username", "password")}
                                         aria-describedby={messagesPerField.existsError("username", "password") ? "input-error" : undefined}
                                     />
+                                    </div>
                                     {messagesPerField.existsError("username", "password") && (
                                         <span
                                             id="input-error"
@@ -245,8 +248,8 @@ function PasswordWrapper(props: { kcClsx: KcClsx; i18n: I18n; passwordInputId: s
     const { isPasswordRevealed, toggleIsPasswordRevealed } = useIsPasswordRevealed({ passwordInputId });
 
     return (
-        <div className={kcClsx("kcInputGroup")}>
-            {children}
+        <div className={`${kcClsx("kcInputGroup")} theme-field`}>
+            <LockKeyhole aria-hidden="true" size={18}/>{children}
             <button
                 type="button"
                 className={kcClsx("kcFormPasswordVisibilityButtonClass")}
@@ -254,7 +257,7 @@ function PasswordWrapper(props: { kcClsx: KcClsx; i18n: I18n; passwordInputId: s
                 aria-controls={passwordInputId}
                 onClick={toggleIsPasswordRevealed}
             >
-                {msgStr(isPasswordRevealed ? "hidePassword" : "showPassword")}
+                {isPasswordRevealed ? <EyeOff size={18} aria-hidden="true"/> : <Eye size={18} aria-hidden="true"/>}
             </button>
         </div>
     );

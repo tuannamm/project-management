@@ -6,8 +6,7 @@ import { useI18n } from './i18n';
 import type { KcContext } from 'keycloakify/login/KcContext';
 import Login from './Login';
 import { ResetPassword, UpdatePassword } from './PasswordPages';
-import ErrorPage from 'keycloakify/login/pages/Error';
-import Info from 'keycloakify/login/pages/Info';
+import { ErrorPage, Info } from './MessagePages';
 import Expired from 'keycloakify/login/pages/LoginPageExpired';
 export default function KcPage({ kcContext: originalContext }: { kcContext: KcContext }) {
   const language = originalContext.realm.internationalizationEnabled ? originalContext.locale?.currentLanguageTag : undefined;

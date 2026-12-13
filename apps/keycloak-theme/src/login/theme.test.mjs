@@ -53,3 +53,24 @@ test('Vietnamese messages include every legacy server translation', async () => 
   for (const [key, value] of entries) assert.equal(translations[key], value.replaceAll("''", "'"), key);
   assert.equal(translations.clientNotFoundMessage, 'Không tìm thấy ứng dụng.');
 });
+
+test('password toggle updates its accessible name and input type', async () => {
+  await act(async () => { root.render(React.createElement(KcPage, { ...stories.LoginEn.args, key: 'toggle' })); });
+  const button = document.querySelector('button[aria-controls="password"]');
+  const before = button.getAttribute('aria-label');
+  await act(async () => button.click());
+  assert.equal(document.querySelector('#password').type, 'text');
+  assert.notEqual(button.getAttribute('aria-label'), before);
+});
+
+test('standalone message pages show an alert and language order is stable', async () => {
+  for (const name of ['ErrorVi', 'InfoVi']) {
+    const context = stories[name].args.kcContext;
+    const locale = { ...context.locale, supported: [...context.locale.supported].reverse() };
+    await act(async () => { root.render(React.createElement(KcPage, { kcContext: { ...context, locale }, key: name })); await new Promise(resolve => setTimeout(resolve, 30)); });
+    const alert = document.querySelector('[role="alert"]');
+    assert.ok(alert?.querySelector('.theme-message-icon'));
+    assert.match(alert.textContent, new RegExp(context.message.summary.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    assert.deepEqual([...document.querySelectorAll('.theme-languages a')].map(a => a.lang), ['vi', 'en']);
+  }
+});

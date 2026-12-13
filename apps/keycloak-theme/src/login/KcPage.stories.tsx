@@ -3,7 +3,7 @@ import { createGetKcContextMock } from 'keycloakify/login/KcContext';
 import KcPage from './KcPage';
 
 const { getKcContextMock } = createGetKcContextMock({ kcContextExtension: { themeName: 'project-management', properties: {} }, kcContextExtensionPerPage: {} });
-const meta = { title: 'Keycloak/Pages', component: KcPage } satisfies Meta<typeof KcPage>;
+const meta = { title: 'Keycloak/Pages', component: KcPage, parameters: { layout: 'fullscreen' } } satisfies Meta<typeof KcPage>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 const locale = (currentLanguageTag: string) => ({ currentLanguageTag, supported: [{ languageTag: 'vi', label: 'Tiếng Việt', url: '?kc_locale=vi' }, { languageTag: 'en', label: 'English', url: '?kc_locale=en' }] });

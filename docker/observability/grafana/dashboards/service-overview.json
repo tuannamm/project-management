@@ -317,6 +317,18 @@
         "x": 0,
         "y": 32
       }
+    },
+    {
+      "id": 10,
+      "title": "Gateway circuits (0 closed, 1 half-open, 2 open) and events per second",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 32 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "pm_circuit_state", "legendFormat": "{{service}} {{instance}} {{exported_instance}}" },
+        { "refId": "B", "expr": "sum by (service, to) (rate(pm_circuit_transitions_total[5m]))", "legendFormat": "{{service}} to {{to}}/s" },
+        { "refId": "C", "expr": "sum by (service) (rate(pm_circuit_rejected_total[5m]))", "legendFormat": "{{service}} rejected/s" }
+      ]
     }
   ],
   "links": [

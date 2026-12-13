@@ -14,12 +14,37 @@ x-health: &health
 x-service: &service
   restart: unless-stopped
   init: true
+  # Set OTEL_ENDPOINT=http://otel-lgtm:4318 in .env to enable export with the observability profile.
+  environment:
+    OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_ENDPOINT:-}
   volumes:
     - ./config:/repo/config:ro
   networks:
     - pm-network
 
 services:
+  otel-lgtm:
+    image: grafana/otel-lgtm:0.43.0
+    profiles: [observability]
+    restart: unless-stopped
+    mem_limit: 2g
+    ports:
+      - "127.0.0.1:3300:3000"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+    volumes:
+      - otel_lgtm_data:/data
+      - ./docker/observability/grafana/provisioning/dashboards/project-management.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/project-management.yaml:ro
+      - ./docker/observability/grafana/dashboards:/etc/grafana/project-management-dashboards:ro
+    healthcheck:
+      test: ["CMD", "/otel-lgtm/docker/healthcheck.sh"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    networks:
+      - pm-network
+
   redis:
     image: redis:7.4-alpine
     restart: unless-stopped
@@ -218,6 +243,8 @@ services:
     build: { <<: *build, args: { APP: service-discovery } }
     environment:
       PORT: '8500'
+      OTEL_SERVICE_NAME: service-discovery
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_ENDPOINT:-}
     ports:
       - '8500:8500'
     healthcheck:
@@ -510,6 +537,7 @@ volumes:
   mongodb_data:
   rabbitmq_data:
   keycloak_db_data:
+  otel_lgtm_data:
 
 networks:
   pm-network:

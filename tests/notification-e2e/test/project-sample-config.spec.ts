@@ -39,16 +39,18 @@ describe('project sample notification config', () => {
   const rules = parseRules(readJson(RULES_PATH), templates);
 
   it('parses the real rules.json and templates.json without errors', () => {
-    expect(templates.size).toBe(10);
-    expect(parseTemplates(localized.en).size).toBe(10);
+    expect(templates.size).toBe(12);
+    expect(parseTemplates(localized.en).size).toBe(12);
     expect(
       parseRules(readJson(RULES_PATH), parseTemplates(localized.en)),
-    ).toHaveLength(10);
-    expect(rules).toHaveLength(10);
+    ).toHaveLength(12);
+    expect(rules).toHaveLength(12);
     expect(rules.map((rule) => rule.event).sort()).toEqual([
       'approval_request.approved',
       'approval_request.created',
       'approval_request.rejected',
+      'export.completed',
+      'export.failed',
       'project.manager_changed',
       'project.member_added',
       'project.review_approved',
@@ -59,7 +61,11 @@ describe('project sample notification config', () => {
     ]);
   });
 
-  it('every rule references an existing template and only maps parameters that template declares', () => {
+  it('every rule references an existing template and maps required template parameters', () => {
+    const extraUiParams: Readonly<Record<string, readonly string[]>> = {
+      'export.completed': ['exportId', 'type', 'format'],
+      'export.failed': ['exportId'],
+    };
     for (const rule of rules) {
       const template = templates.get(rule.template);
       expect(template).toBeDefined();
@@ -69,8 +75,11 @@ describe('project sample notification config', () => {
       for (const requiredParam of template.requiredParams) {
         expect(Object.hasOwn(rule.params, requiredParam)).toBe(true);
       }
+      const allowedExtra = new Set(extraUiParams[rule.event] ?? []);
       for (const paramKey of Object.keys(rule.params)) {
-        expect(template.requiredParams.has(paramKey)).toBe(true);
+        expect(
+          template.requiredParams.has(paramKey) || allowedExtra.has(paramKey),
+        ).toBe(true);
       }
     }
   });
@@ -251,6 +260,43 @@ describe('project sample notification config', () => {
             action === 'submitted' ? ['approvals:decide'] : [],
         }),
       ),
+      {
+        event: 'export.completed',
+        envelope: {
+          type: 'export',
+          action: 'completed',
+          version: 1,
+          actor: { type: 'user', id: 'dx-user-1' },
+          data: {
+            exportId: 'dx-export-1',
+            type: 'project-tasks',
+            format: 'xlsx',
+            rowCount: 15,
+            fileName: 'dx-project-tasks-20261214-1200.xlsx',
+            requestedBy: 'dx-user-1',
+          },
+        },
+        expectedUserIds: ['dx-user-1'],
+        expectedPermissions: [],
+      },
+      {
+        event: 'export.failed',
+        envelope: {
+          type: 'export',
+          action: 'failed',
+          version: 1,
+          actor: { type: 'user', id: 'dx-user-1' },
+          data: {
+            exportId: 'dx-export-2',
+            type: 'projects',
+            format: 'csv',
+            errorCode: 'EXPORT_TOO_LARGE',
+            requestedBy: 'dx-user-1',
+          },
+        },
+        expectedUserIds: ['dx-user-1'],
+        expectedPermissions: [],
+      },
     ];
 
     it.each(SAMPLE_CASES)(
@@ -383,10 +429,14 @@ describe('project sample notification config', () => {
     expect(expanded).toEqual(['u-manager-1']);
   });
 
-  it('excludes human actors on user-triggered rules and keeps system due-soon recipients', async () => {
-    const SYSTEM_EVENTS = new Set(['task.due_soon']);
+  it('excludes human actors on user-triggered rules and keeps system due-soon and export requester recipients', async () => {
+    const SELF_OR_SYSTEM_EVENTS = new Set([
+      'task.due_soon',
+      'export.completed',
+      'export.failed',
+    ]);
     for (const rule of rules) {
-      expect(rule.excludeActor).toBe(!SYSTEM_EVENTS.has(rule.event));
+      expect(rule.excludeActor).toBe(!SELF_OR_SYSTEM_EVENTS.has(rule.event));
     }
 
     const envelope: RuleEvaluationEnvelope = {
@@ -442,5 +492,138 @@ describe('project sample notification config', () => {
       actor: dueSoonEnvelope.actor,
     });
     expect(dueSoonRecipients).toEqual(['u-manager-1']);
+
+    const exportCompletedEnvelope: RuleEvaluationEnvelope = {
+      type: 'export',
+      action: 'completed',
+      version: 1,
+      actor: { type: 'user', id: 'dx-user-1' },
+      data: {
+        exportId: 'dx-export-1',
+        type: 'projects',
+        format: 'csv',
+        rowCount: 3,
+        fileName: 'dx-projects-20261214-1200.csv',
+        requestedBy: 'dx-user-1',
+      },
+    };
+    const [exportRule] = matchRules(rules, exportCompletedEnvelope);
+    expect(exportRule).toBeDefined();
+    const exportPlan = extractRuleExecutionPlan(exportRule, exportCompletedEnvelope);
+    const exportRecipients = await new RecipientExpander().expand({
+      explicitUserIds: exportPlan.explicitUserIds,
+      permissions: exportPlan.permissions,
+      excludeActor: exportRule.excludeActor,
+      actor: exportCompletedEnvelope.actor,
+    });
+    expect(exportRecipients).toEqual(['dx-user-1']);
+  });
+
+  it('carries export metadata params/link and renders localized export.completed and export.failed templates', () => {
+    const enTemplates = parseTemplates(localized.en);
+
+    const completedEnvelope: RuleEvaluationEnvelope = {
+      type: 'export',
+      action: 'completed',
+      version: 1,
+      actor: { type: 'user', id: 'dx-user-1' },
+      data: {
+        exportId: 'dx-export-1',
+        type: 'project-tasks',
+        format: 'xlsx',
+        rowCount: 1,
+        fileName: 'dx-project-tasks-20261214-1200.xlsx',
+        requestedBy: 'dx-user-1',
+      },
+    };
+    const [completedRule] = matchRules(rules, completedEnvelope);
+    expect(completedRule).toBeDefined();
+    const completedPlan = extractRuleExecutionPlan(completedRule, completedEnvelope);
+    expect(completedPlan.link).toEqual({ type: 'export', id: 'dx-export-1' });
+    expect(completedPlan.params).toEqual({
+      exportId: 'dx-export-1',
+      type: 'project-tasks',
+      format: 'xlsx',
+      rowCount: 1,
+      fileName: 'dx-project-tasks-20261214-1200.xlsx',
+    });
+    expect(
+      renderTemplate(templates, completedRule.template, completedPlan.params, completedEnvelope, 'vi'),
+    ).toEqual({
+      title: 'Xuất dữ liệu hoàn tất',
+      body: 'Tệp dx-project-tasks-20261214-1200.xlsx (1 dòng) đã sẵn sàng để tải xuống',
+    });
+    const enCompletedOne = renderTemplate(
+      enTemplates,
+      completedRule.template,
+      completedPlan.params,
+      completedEnvelope,
+      'en',
+    );
+    expect(enCompletedOne).toEqual({
+      title: 'Export ready',
+      body: 'File dx-project-tasks-20261214-1200.xlsx (1 row) is ready to download',
+    });
+    expect(enCompletedOne.title).not.toMatch(VIETNAMESE_DIACRITICS_RE);
+    expect(enCompletedOne.body).not.toMatch(VIETNAMESE_DIACRITICS_RE);
+    expect(
+      renderTemplate(
+        enTemplates,
+        completedRule.template,
+        { ...completedPlan.params, rowCount: 5 },
+        completedEnvelope,
+        'en',
+      ).body,
+    ).toBe('File dx-project-tasks-20261214-1200.xlsx (5 rows) is ready to download');
+
+    for (const errorCode of [
+      'FORBIDDEN',
+      'EXPORT_TOO_LARGE',
+      'SOURCE_UNAVAILABLE',
+      'EXPORT_FAILED',
+    ] as const) {
+      const failedEnvelope: RuleEvaluationEnvelope = {
+        type: 'export',
+        action: 'failed',
+        version: 1,
+        actor: { type: 'user', id: 'dx-user-1' },
+        data: {
+          exportId: 'dx-export-2',
+          type: 'projects',
+          format: 'csv',
+          errorCode,
+          requestedBy: 'dx-user-1',
+        },
+      };
+      const [failedRule] = matchRules(rules, failedEnvelope);
+      expect(failedRule).toBeDefined();
+      const failedPlan = extractRuleExecutionPlan(failedRule, failedEnvelope);
+      expect(failedPlan.link).toEqual({ type: 'export', id: 'dx-export-2' });
+      expect(failedPlan.params).toEqual({
+        exportId: 'dx-export-2',
+        type: 'projects',
+        format: 'csv',
+        errorCode,
+      });
+
+      const viRendered = renderTemplate(
+        templates,
+        failedRule.template,
+        failedPlan.params,
+        failedEnvelope,
+        'vi',
+      );
+      const enRendered = renderTemplate(
+        enTemplates,
+        failedRule.template,
+        failedPlan.params,
+        failedEnvelope,
+        'en',
+      );
+      expect(viRendered.body).not.toContain(errorCode);
+      expect(enRendered.body).not.toContain(errorCode);
+      expect(enRendered.title).not.toMatch(VIETNAMESE_DIACRITICS_RE);
+      expect(enRendered.body).not.toMatch(VIETNAMESE_DIACRITICS_RE);
+    }
   });
 });

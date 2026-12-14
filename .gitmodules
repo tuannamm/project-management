@@ -46,3 +46,6 @@
 [submodule "apps/w-file-management"]
 	path = apps/w-file-management
 	url = https://github.com/tuannamm/w-file-management.git
+[submodule "apps/w-data-export"]
+	path = apps/w-data-export
+	url = https://github.com/tuannamm/w-data-export.git

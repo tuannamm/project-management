@@ -45,6 +45,8 @@ export const PLAN_ROUTING_KEYS = [
   'project.submitted',
   'project.review_approved',
   'project.review_rejected',
+  'export.completed',
+  'export.failed',
 ] as const;
 
 const delay = (ms: number): Promise<void> =>
@@ -100,6 +102,8 @@ export interface NotificationE2EStack {
   readonly notificationsCol: DbCollection;
   readonly outboxCol: DbCollection;
   readonly inboxCol: DbCollection;
+  publishExportCommand(pattern: string, data: Record<string, unknown>): Promise<void>;
+  cleanupFiles(): Promise<void>;
   httpRequest<T = any>(
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     url: string,
@@ -117,7 +121,7 @@ export interface NotificationE2EStack {
   close(): Promise<void>;
 }
 
-export async function startNotificationE2EStack(): Promise<NotificationE2EStack> {
+export async function startNotificationE2EStack(withExports = false): Promise<NotificationE2EStack> {
   const repoRoot = path.resolve(__dirname, '../../../..');
   const workspaceApps = path.join(repoRoot, 'apps');
   const precheckConfigPath = path.join(
@@ -234,7 +238,7 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
     infra = await acquireTestInfra({
       project: 'notification-e2e',
       suite: 'full-stack',
-      services: ['mongo', 'rabbitmq', 'centrifugo'],
+      services: withExports ? ['mongo', 'rabbitmq', 'centrifugo', 'minio'] : ['mongo', 'rabbitmq', 'centrifugo'],
       centrifugo: {
         jwksUrl: dockerJwks.toString(),
         issuer: auth.issuer,
@@ -256,10 +260,10 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
     ];
     const seed = actorKeys.map((actor) => ({
       id: randomUUID(),
-      username: `e2e-${actor}`,
+      username: `${withExports ? 'dx' : 'e2e'}-${actor}`,
       enabled: true,
       emailVerified: true,
-      email: `${actor}@example.invalid`,
+      email: `${withExports ? 'dx-' : ''}${actor}@example.invalid`,
       firstName: actor,
       lastName: 'NotificationE2E',
     }));
@@ -383,6 +387,7 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
         `${name} ready (${outputs.get(name)})`,
         30_000,
       );
+      return child;
     };
 
     await startWorker('w-identity', 'IDENTITY_HOST', {
@@ -427,6 +432,27 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
       CENTRIFUGO_RETRY_DELAY_MS: '100',
     });
 
+    if (withExports) {
+      const minio = infra.minio!;
+      await startWorker('w-file-management', 'FILE_MANAGEMENT_HOST', {
+        RABBITMQ_QUEUE: 'w-file-management',
+        FILE_BUCKET: minio.bucket, FILE_MAX_SIZE_BYTES: '26214400',
+        FILE_MAX_FILES_PER_OWNER: '50',
+        FILE_ALLOWED_MIME_TYPES: 'text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        FILE_INLINE_MIME_TYPES: 'text/csv', FILE_OWNER_DELETED_EVENTS: 'task.deleted=task:taskId',
+        MINIO_ENDPOINT: minio.endpoint, MINIO_PUBLIC_URL: minio.endpoint,
+        MINIO_ACCESS_KEY: minio.accessKey, MINIO_SECRET_KEY: minio.secretKey, MINIO_REGION: minio.region,
+      });
+      await startWorker('w-data-export', 'DATA_EXPORT_HOST', {
+        RABBITMQ_QUEUE: 'w-data-export',
+      });
+      await startWorker('w-activity-log', 'ACTIVITY_LOG_HOST', { RABBITMQ_QUEUE: 'w-activity-log' });
+      await startWorker('w-dashboard', 'DASHBOARD_HOST', {
+        RABBITMQ_QUEUE: 'w-dashboard', DASHBOARD_RECONCILE_ENABLED: 'false',
+        CENTRIFUGO_API_URL: `${centrifugoHttpBase}/api`, CENTRIFUGO_API_KEY: centrifugoApiKey,
+      });
+    }
+
     await until(
       async () => {
         const snapRes = await fetch(`${registryUrl}/v1/snapshot`);
@@ -453,6 +479,10 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
     await amqpChannel.checkQueue(notificationQueue);
     for (const routingKey of PLAN_ROUTING_KEYS) {
       await amqpChannel.bindQueue(notificationQueue, exchange, routingKey);
+    }
+    if (withExports) {
+      await amqpChannel.bindQueue('w-activity-log', exchange, '#');
+      await amqpChannel.bindQueue('w-dashboard', exchange, '#');
     }
 
     mongoConn = await createConnection(dbUri).asPromise();
@@ -489,6 +519,7 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
       'notification.markAllRead',
       'notification.delete',
       'notification.deleteAll',
+      ...(withExports ? ['export.create', 'activity.list', 'dashboard.projects.list'] : []),
     ]) {
       await until(
         async () =>
@@ -553,7 +584,7 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
       assert.equal(meRes.statusCode, 200, `Hydrate /me for ${actor}`);
     }
     withType = await createDefaultTypes((url, body) =>
-      httpRequest('POST', url, 'admin', body),
+      httpRequest('POST', url, 'admin', withExports ? { ...body, code: 'DX_DEFAULT', name: 'dx-default' } : body),
     );
 
     const openClient = async (
@@ -608,6 +639,17 @@ export async function startNotificationE2EStack(): Promise<NotificationE2EStack>
     };
 
     return {
+      publishExportCommand: async (pattern, data) => {
+        const envelope = { id: randomUUID(), source: 'dx-e2e', version: 1, actor: { type: 'system', id: 'dx-e2e' }, occurredAt: new Date().toISOString(), correlationId: 'dx-e2e', pattern, target: 'w-data-export', data };
+        amqpChannel!.sendToQueue('w-data-export', Buffer.from(JSON.stringify({ pattern, data: envelope })), { persistent: true, headers: { 'x-rmq-command': 1, 'x-command-version': 1 } });
+        await amqpChannel!.waitForConfirms();
+      },
+      cleanupFiles: async () => {
+        const pattern = 'file.cleanup';
+        const envelope = { id: randomUUID(), source: 'dx-e2e', version: 1, actor: { type: 'system', id: 'dx-e2e' }, occurredAt: new Date().toISOString(), correlationId: 'dx-e2e', pattern, target: 'w-file-management', data: { runId: 'dx-e2e', scheduledAt: new Date().toISOString(), timezone: 'Asia/Ho_Chi_Minh' } };
+        amqpChannel!.sendToQueue('w-file-management', Buffer.from(JSON.stringify({ pattern, data: envelope })), { persistent: true, headers: { 'x-rmq-command': 1, 'x-command-version': 1 } });
+        await amqpChannel!.waitForConfirms();
+      },
       users,
       userChannel: (userId) =>
         infra!.centrifugo!.trackChannel(`${channelPrefix}${userId}`),

@@ -38,7 +38,11 @@
       "w-authorization",
       "w-resource-management",
       "w-manage-approval",
-      "w-notification"
+      "w-notification",
+      "w-file-management",
+      "w-data-export",
+      "w-activity-log",
+      "w-dashboard"
     ],
     "targets": {
       "test": {
@@ -68,7 +72,11 @@
               "w-authorization",
               "w-resource-management",
               "w-manage-approval",
-              "w-notification"
+              "w-notification",
+              "w-file-management",
+              "w-data-export",
+              "w-activity-log",
+              "w-dashboard"
             ],
             "target": "build"
           }

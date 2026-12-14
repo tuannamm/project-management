@@ -545,6 +545,30 @@ services:
       minio-init:
         condition: service_completed_successfully
 
+  w-data-export:
+    <<: *service
+    image: pm/w-data-export
+    build: { <<: *build, args: { APP: w-data-export } }
+    env_file: docker/env/w-data-export.env
+    ports:
+      - '4015:4015'
+      - '9015:9015'
+    volumes: []
+    tmpfs:
+      - /tmp
+    healthcheck:
+      <<: *health
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9015/health/ready']
+    depends_on:
+      service-discovery:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      w-file-management:
+        condition: service_healthy
+
   api-gateway:
     <<: *service
     image: pm/api-gateway
@@ -581,6 +605,8 @@ services:
       w-dlq-manager:
         condition: service_healthy
       w-file-management:
+        condition: service_healthy
+      w-data-export:
         condition: service_healthy
       rabbitmq-init:
         condition: service_completed_successfully

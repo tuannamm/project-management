@@ -242,5 +242,48 @@
       "type": "task",
       "id": "data.taskId"
     }
+  },
+  {
+    "event": "export.completed",
+    "version": 1,
+    "recipients": [
+      {
+        "fromField": "data.requestedBy"
+      }
+    ],
+    "excludeActor": false,
+    "template": "export.completed",
+    "params": {
+      "exportId": "data.exportId",
+      "type": "data.type",
+      "format": "data.format",
+      "rowCount": "data.rowCount",
+      "fileName": "data.fileName"
+    },
+    "link": {
+      "type": "export",
+      "id": "data.exportId"
+    }
+  },
+  {
+    "event": "export.failed",
+    "version": 1,
+    "recipients": [
+      {
+        "fromField": "data.requestedBy"
+      }
+    ],
+    "excludeActor": false,
+    "template": "export.failed",
+    "params": {
+      "exportId": "data.exportId",
+      "type": "data.type",
+      "format": "data.format",
+      "errorCode": "data.errorCode"
+    },
+    "link": {
+      "type": "export",
+      "id": "data.exportId"
+    }
   }
 ]

@@ -44,6 +44,7 @@
     "apps/u-project-management",
     "apps/w-activity-log",
     "apps/w-file-management",
+    "apps/w-data-export",
     "apps/w-authorization",
     "apps/w-identity",
     "apps/w-manage-approval",

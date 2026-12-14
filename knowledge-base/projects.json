@@ -107,5 +107,13 @@
     "docs": "../../knowledge-base/projects/w-identity/documents/circuit-breaker",
     "tagline": "Closed / Open / Half-Open · Fail-fast · Per-instance · api-gateway · Ôn phỏng vấn",
     "category": "Kiến trúc hệ thống"
+  },
+  {
+    "id": "file-storage",
+    "name": "File Storage & Presigned URL",
+    "app": "apps/w-file-management",
+    "docs": "../../knowledge-base/projects/w-identity/documents/file-storage",
+    "tagline": "Object Storage · MinIO · Presigned POST/GET · w-file-management · Ôn phỏng vấn",
+    "category": "Kiến trúc hệ thống"
   }
 ]

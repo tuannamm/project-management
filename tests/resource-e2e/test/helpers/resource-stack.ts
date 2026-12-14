@@ -49,11 +49,13 @@ export async function startResourceStack({
   onMismatch,
   withActivityLog = false,
   withApproval = true,
+  withFiles = false,
   suite,
 }: {
   onMismatch?: (difference: any) => void;
   withActivityLog?: boolean;
   withApproval?: boolean;
+  withFiles?: boolean;
   suite?: string;
 } = {}) {
   const realm = `resource-test-${randomUUID()}`;
@@ -61,6 +63,7 @@ export async function startResourceStack({
   const resourceQueue = `${realm}-resource`;
   const approvalQueue = `${realm}-approval`;
   const activityQueue = `${realm}-activity`;
+  const fileQueue = `${realm}-file`;
   let infra: TestInfraScope | undefined;
   let auth: FakeJwks | undefined;
   let directory: Awaited<ReturnType<typeof startKeycloakAdminDouble>> | undefined;
@@ -151,7 +154,7 @@ export async function startResourceStack({
   try {
     infra = await acquireTestInfra({
       project: 'w-resource-management', suite: suite ?? (withActivityLog ? 'approval-migration-e2e' : withApproval ? 'resource-e2e' : 'event-publishing-e2e'),
-      services: ['mongo', 'rabbitmq'],
+      services: withFiles ? ['mongo', 'rabbitmq', 'minio'] : ['mongo', 'rabbitmq'],
     });
     auth = await startFakeJwks({ realm });
     rabbitUri = infra.rabbitmq!.uri;
@@ -234,7 +237,7 @@ export async function startResourceStack({
             ? approvalQueue
             : name === 'w-activity-log'
               ? activityQueue
-              : undefined;
+              : name === 'w-file-management' ? fileQueue : undefined;
       if (name === 'w-manage-approval') approvalStarted = true;
       const child = spawn(
         process.execPath,
@@ -248,6 +251,13 @@ export async function startResourceStack({
             [hostKey]: '127.0.0.1',
             SERVICE_NAME: name,
             SERVICE_INSTANCE_ID: `${realm}-${name}`,
+            ...(name === 'w-file-management' ? {
+              FILE_BUCKET: infra.minio!.bucket, FILE_MAX_SIZE_BYTES: '32',
+              FILE_MAX_FILES_PER_OWNER: '3', FILE_ALLOWED_MIME_TYPES: 'image/png,application/pdf,text/plain',
+              FILE_INLINE_MIME_TYPES: 'image/png', FILE_OWNER_DELETED_EVENTS: 'task.deleted=task:taskId',
+              MINIO_ENDPOINT: infra.minio!.endpoint, MINIO_PUBLIC_URL: infra.minio!.endpoint,
+              MINIO_ACCESS_KEY: infra.minio!.accessKey, MINIO_SECRET_KEY: infra.minio!.secretKey, MINIO_REGION: infra.minio!.region,
+            } : {}),
             ...(name === 'w-resource-management'
               ? { RABBITMQ_COMMAND_TARGETS: `w-manage-approval=${approvalQueue}` }
               : {}),
@@ -296,6 +306,7 @@ export async function startResourceStack({
       ['w-resource-management', 'RESOURCE_HOST'],
       ...(withApproval ? [['w-manage-approval', 'APPROVAL_HOST']] : []),
       ...(withActivityLog ? [['w-activity-log', 'ACTIVITY_LOG_HOST']] : []),
+      ...(withFiles ? [['w-file-management', 'FILE_MANAGEMENT_HOST']] : []),
     ];
     for (const [name, hostKey] of workers) {
       await startWorker(name, hostKey);
@@ -306,6 +317,7 @@ export async function startResourceStack({
       const bindChannel = await bindBroker.createChannel();
       try {
         await bindChannel.assertExchange(exchange, 'topic', { durable: true });
+        if (withFiles) await bindChannel.bindQueue(fileQueue, exchange, 'task.deleted');
         if (withActivityLog) {
           await bindChannel.bindQueue(activityQueue, exchange, '#');
         }
@@ -380,6 +392,7 @@ export async function startResourceStack({
       resourceQueue,
       approvalQueue,
       activityQueue: withActivityLog ? activityQueue : undefined,
+      fileQueue, minio: infra.minio, rabbitManagement: infra.rabbitmq,
       get lastRequest() {
         return lastRequest;
       },

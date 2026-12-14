@@ -25,6 +25,7 @@ const pending = new Map(
       user.created user.status_changed user.profile_updated
       project_type.created project_type.updated project_type.activated project_type.deactivated
       task_type.created task_type.updated task_type.activated task_type.deactivated`),
+    'w-file-management': ['task.deleted'],
   }),
 );
 

@@ -43,3 +43,6 @@
 [submodule "apps/w-job-scheduler"]
 	path = apps/w-job-scheduler
 	url = https://github.com/tuannamm/w-job-scheduler.git
+[submodule "apps/w-file-management"]
+	path = apps/w-file-management
+	url = https://github.com/tuannamm/w-file-management.git

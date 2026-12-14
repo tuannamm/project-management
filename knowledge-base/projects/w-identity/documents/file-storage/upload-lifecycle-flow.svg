@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" font-family="system-ui,sans-serif" font-size="12">
+<defs>
+  <marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+    <path d="M0,0 L8,4 L0,8z" fill="#475569"/>
+  </marker>
+  <marker id="a-ok" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+    <path d="M0,0 L8,4 L0,8z" fill="#16a34a"/>
+  </marker>
+  <marker id="a-err" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+    <path d="M0,0 L8,4 L0,8z" fill="#dc2626"/>
+  </marker>
+</defs>
+<rect width="800" height="520" fill="#f8fafc"/>
+
+<!-- Panel A -->
+<text x="20" y="26" font-size="14" font-weight="700" fill="#0f172a">A. Luồng upload 3 bước: Staging Key + ETag Copy + Khóa file_owners</text>
+
+<rect x="20" y="42" width="234" height="156" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+<text x="137" y="62" text-anchor="middle" font-weight="700" fill="#0c4a6e" font-size="12.5">1. Prepare</text>
+<text x="137" y="80" text-anchor="middle" fill="#0c4a6e" font-size="10">POST /tasks/{taskId}/attachments</text>
+<text x="137" y="98" text-anchor="middle" fill="#334155" font-size="10">w-rm kiểm quyền → RPC prepare_upload</text>
+<text x="137" y="114" text-anchor="middle" fill="#0369a1" font-size="10">Tx withOwner (file_owners): đếm chính</text>
+<text x="137" y="129" text-anchor="middle" fill="#0369a1" font-size="10">xác trước insertOne → pending (5p)</text>
+<text x="137" y="147" text-anchor="middle" fill="#78350f" font-weight="700" font-size="10">Ký POST policy vào uploads/&lt;fileId&gt;</text>
+<text x="137" y="164" text-anchor="middle" fill="#334155" font-size="10">Lưu ý: ownerType='uploads' bị cấm</text>
+<text x="137" y="182" text-anchor="middle" fill="#0369a1" font-size="10">Trả { fileId, upload:{url,fields}, expiresAt }</text>
+
+<line x1="254" y1="120" x2="281" y2="120" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+
+<rect x="283" y="42" width="234" height="156" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+<text x="400" y="62" text-anchor="middle" font-weight="700" fill="#78350f" font-size="12.5">2. Direct POST tới Staging</text>
+<text x="400" y="80" text-anchor="middle" fill="#78350f" font-size="10">XHR FormData thẳng tới MINIO_PUBLIC_URL</text>
+<text x="400" y="98" text-anchor="middle" fill="#78350f" font-weight="700" font-size="10">Thứ tự: fields trước, file cuối</text>
+<text x="400" y="118" text-anchor="middle" fill="#334155" font-size="10">MinIO lưu tại uploads/&lt;fileId&gt; và ép:</text>
+<text x="400" y="134" text-anchor="middle" fill="#334155" font-size="10">• eq $bucket, eq $key = uploads/&lt;fileId&gt;</text>
+<text x="400" y="150" text-anchor="middle" fill="#334155" font-size="10">• content-length-range [1..sizeBytes]</text>
+<text x="400" y="166" text-anchor="middle" fill="#334155" font-size="10">• eq $Content-Type</text>
+<text x="400" y="184" text-anchor="middle" fill="#92400e" font-size="10">Replay POST không chạm được final key</text>
+
+<line x1="517" y1="120" x2="544" y2="120" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+
+<rect x="546" y="42" width="234" height="156" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+<text x="663" y="62" text-anchor="middle" font-weight="700" fill="#14532d" font-size="12.5">3. Confirm (Lock → Copy → Commit)</text>
+<text x="663" y="80" text-anchor="middle" fill="#14532d" font-size="10">POST .../attachments/{fileId}/confirm</text>
+<text x="663" y="98" text-anchor="middle" fill="#334155" font-size="10">1. Khóa file_owners → 2. Re-read</text>
+<text x="663" y="114" text-anchor="middle" fill="#166534" font-size="10">3. statObject + copy ETag (setMatchETag)</text>
+<text x="663" y="130" text-anchor="middle" fill="#166534" font-size="10">từ uploads/&lt;fileId&gt; → final key</text>
+<text x="663" y="147" text-anchor="middle" fill="#166534" font-size="10">4. Commit ready → 5. afterCommit xóa staging</text>
+<text x="663" y="165" text-anchor="middle" fill="#b91c1c" font-size="10">Lỗi commit → discardUncommitted re-lock</text>
+<text x="663" y="181" text-anchor="middle" fill="#b91c1c" font-size="10">&amp; re-read trước khi xóa bù final key</text>
+
+<line x1="20" y1="214" x2="780" y2="214" stroke="#cbd5e1"/>
+
+<!-- Panel B -->
+<text x="20" y="236" font-size="14" font-weight="700" fill="#0f172a">B. Vòng đời bản ghi MongoDB (files + file_owners) &amp; dọn rác MinIO</text>
+
+<!-- pending -->
+<rect x="20" y="274" width="176" height="72" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+<text x="108" y="295" text-anchor="middle" font-weight="700" fill="#78350f" font-size="13">pending</text>
+<text x="108" y="312" text-anchor="middle" fill="#92400e" font-size="10">Staging: uploads/&lt;fileId&gt; (5p)</text>
+<text x="108" y="328" text-anchor="middle" fill="#92400e" font-size="10">Xóa được bằng file.delete</text>
+
+<!-- ready -->
+<rect x="296" y="274" width="192" height="72" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+<text x="392" y="295" text-anchor="middle" font-weight="700" fill="#14532d" font-size="13">ready</text>
+<text x="392" y="312" text-anchor="middle" fill="#166534" font-size="10">Final: &lt;type&gt;/&lt;id&gt;/&lt;fileId&gt;</text>
+<text x="392" y="328" text-anchor="middle" fill="#166534" font-size="10">Hiện ở file.list · tải từ final key</text>
+
+<!-- deleted -->
+<rect x="584" y="274" width="196" height="72" rx="10" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+<text x="682" y="295" text-anchor="middle" font-weight="700" fill="#7f1d1d" font-size="13">deleted (xoá mềm)</text>
+<text x="682" y="312" text-anchor="middle" fill="#991b1b" font-size="10">Idempotent (khi bản ghi còn)</text>
+<text x="682" y="328" text-anchor="middle" fill="#991b1b" font-size="10">task.deleted đặt file_owners.deletedAt</text>
+
+<!-- pending -> ready -->
+<line x1="196" y1="310" x2="294" y2="310" stroke="#16a34a" stroke-width="1.8" marker-end="url(#a-ok)"/>
+<text x="245" y="295" text-anchor="middle" fill="#14532d" font-size="10">confirm (lock</text>
+<text x="245" y="306" text-anchor="middle" fill="#14532d" font-size="10">+ ETag copy)</text>
+
+<!-- ready -> deleted -->
+<line x1="488" y1="310" x2="582" y2="310" stroke="#dc2626" stroke-width="1.8" marker-end="url(#a-err)"/>
+<text x="535" y="295" text-anchor="middle" fill="#7f1d1d" font-size="10">file.delete (lock)</text>
+<text x="535" y="306" text-anchor="middle" fill="#7f1d1d" font-size="10">hoặc task.deleted</text>
+
+<!-- pending -> deleted -->
+<path d="M108,274 V252 H682 V272" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#a)"/>
+<text x="395" y="264" text-anchor="middle" fill="#475569" font-size="10">file.delete (withOwner + expectedUploadedBy) hoặc task.deleted (inbox tx)</text>
+
+<!-- ILM box -->
+<rect x="20" y="424" width="224" height="72" rx="10" fill="#ffffff" stroke="#d97706" stroke-width="1.5"/>
+<text x="132" y="446" text-anchor="middle" font-weight="700" fill="#78350f" font-size="11.5">MinIO ILM (uploads/, 1 ngày)</text>
+<text x="132" y="463" text-anchor="middle" fill="#92400e" font-size="10">mc ilm import trên bucket riêng</text>
+<text x="132" y="479" text-anchor="middle" fill="#92400e" font-size="10">Dọn staging sót &amp; POST replay</text>
+
+<!-- Cleanup box -->
+<rect x="276" y="424" width="496" height="72" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.8"/>
+<text x="524" y="445" text-anchor="middle" font-weight="700" fill="#0f172a" font-size="12.5">Purged (job file.cleanup 02:00, batch 100)</text>
+<text x="524" y="463" text-anchor="middle" fill="#334155" font-size="10.5">1. objects.remove(): xóa CẢ staging (uploads/) + final key (thiếu = OK)</text>
+<text x="524" y="480" text-anchor="middle" fill="#0284c7" font-weight="700" font-size="10.5">2. repo.purge() xóa hẳn document MongoDB SAU (status != 'ready')</text>
+
+<!-- pending -> Purged -->
+<path d="M108,346 V396 H410 V422" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="235" y="388" text-anchor="middle" fill="#334155" font-size="10">pending quá hạn &gt; 1h (uploadExpiresAt &lt; now - 1h)</text>
+
+<!-- deleted -> Purged -->
+<path d="M682,346 V422" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="674" y="388" text-anchor="end" fill="#334155" font-size="10">Mọi bản ghi deleted</text>
+</svg>

@@ -51,6 +51,7 @@
       "w-identity",
       "w-authorization",
       "w-resource-management",
+      "w-file-management",
       "w-manage-approval",
       "w-activity-log"
     ],

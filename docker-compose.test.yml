@@ -126,6 +126,24 @@ services:
     networks:
       - pmtest-network
 
+  minio:
+    image: ${MINIO_IMAGE:-pgsty/minio:RELEASE.2026-08-04T00-00-00Z}
+    container_name: pmtest-minio
+    command: ['server', '/data']
+    ports:
+      - '127.0.0.1:${PMTEST_MINIO_PORT:-29000}:9000'
+    environment:
+      MINIO_ROOT_USER: ${PMTEST_MINIO_ACCESS_KEY:-pmtest-minio}
+      MINIO_ROOT_PASSWORD: ${PMTEST_MINIO_SECRET_KEY:-pmtest-minio-secret}
+      MINIO_API_CORS_ALLOW_ORIGIN: '*'
+    healthcheck:
+      test: ['CMD', 'curl', '-sf', 'http://127.0.0.1:9000/minio/health/live']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    networks:
+      - pmtest-network
+
 networks:
   pmtest-network:
     name: pmtest-network

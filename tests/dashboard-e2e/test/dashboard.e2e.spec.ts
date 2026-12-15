@@ -188,7 +188,7 @@ describe('dashboard cross-service E2E (resource + identity + authorization + app
     const tsApproval = await until(async () => {
       const page = await call('GET', '/approvals?subjectType=timesheet', 'senior1');
       return page.items.find(
-        (item: any) => item.scope?.projectId === warnProject.id,
+        (item: any) => item.scope?.type === 'project' && item.scope.id === warnProject.id,
       );
     }, 'pending timesheet approval');
     await call('POST', `/approvals/${tsApproval.id}/approve`, 'senior1', {

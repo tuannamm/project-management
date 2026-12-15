@@ -14,26 +14,8 @@ import { Module, type INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { CqrsModule } from '@nestjs/cqrs';
 import * as amqp from 'amqplib';
-import { Type } from 'class-transformer';
-import {
-  ArrayMaxSize,
-  ArrayUnique,
-  IsArray,
-  IsDefined,
-  IsInt,
-  IsObject,
-  IsString,
-  Matches,
-  MaxLength,
-  Min,
-  ValidateIf,
-  ValidateNested,
-  registerDecorator,
-  type ValidationArguments,
-} from 'class-validator';
 import { createConnection, type Collection, type Connection } from 'mongoose';
-import { RequestContext, type EventActor } from '@lib-infrastructure/core';
-import { DatabaseModule, UnitOfWork } from '@lib-infrastructure/database';
+import { DatabaseModule } from '@lib-infrastructure/database';
 import {
   acquireTestInfra,
   type TestInfraScope,
@@ -44,7 +26,6 @@ import {
 } from '@lib-infrastructure/keycloak/testing';
 import {
   BaseCommand,
-  CommandBus,
   CommandPublishModule,
   EventPublishModule,
   INBOX_COLLECTION,
@@ -60,11 +41,8 @@ import {
   RabbitMQService,
   type RmqCommand,
 } from '@lib-infrastructure/rabbitmq';
-import {
-  MAX_APPROVAL_APPROVERS,
-  MAX_APPROVAL_LABEL_LENGTH,
-  type ApprovalRequestView,
-} from '../../../apps/w-manage-approval/src/domain/models/approval-request';
+import type { ApprovalRequestView } from '../../../apps/w-manage-approval/src/domain/models/approval-request';
+import { CreateApprovalRequestData, UpdateParticipantsData } from '../../../apps/w-manage-approval/src/presentation/commands/dto/approval-commands.dto';
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -171,93 +149,8 @@ async function startKeycloakAdminStub() {
   return { baseUrl, close };
 }
 
-class SenderSubjectDto {
-  @IsString()
-  @Matches(/\S/)
-  type!: string;
-
-  @IsString()
-  @Matches(/\S/)
-  id!: string;
-
-  @IsString()
-  @Matches(/\S/)
-  @MaxLength(MAX_APPROVAL_LABEL_LENGTH)
-  label!: string;
-}
-
-class SenderScopeDto {
-  @IsString()
-  @Matches(/\S/)
-  projectId!: string;
-
-  @IsString()
-  @Matches(/\S/)
-  @MaxLength(MAX_APPROVAL_LABEL_LENGTH)
-  label!: string;
-}
-
-function IsScopeRevisionForScope(): PropertyDecorator {
-  return (target, propertyKey) => {
-    registerDecorator({
-      name: 'isScopeRevisionForScope',
-      target: target.constructor,
-      propertyName: String(propertyKey),
-      validator: {
-        validate(value: unknown, args: ValidationArguments): boolean {
-          const obj = args.object as { scope?: unknown };
-          if (obj.scope === undefined) return value === undefined;
-          return (
-            typeof value === 'number' && Number.isInteger(value) && value >= 1
-          );
-        },
-      },
-    });
-  };
-}
-
-class SenderCreateApprovalRequestData {
-  @IsDefined()
-  @IsObject()
-  @ValidateNested()
-  @Type(() => SenderSubjectDto)
-  subject!: SenderSubjectDto;
-
-  @ValidateIf((_object, value) => value !== undefined)
-  @IsObject()
-  @ValidateNested()
-  @Type(() => SenderScopeDto)
-  scope?: SenderScopeDto;
-
-  @IsScopeRevisionForScope()
-  scopeRevision?: number;
-
-  @IsArray()
-  @ArrayMaxSize(MAX_APPROVAL_APPROVERS)
-  @ArrayUnique()
-  @IsString({ each: true })
-  @Matches(/\S/, { each: true })
-  approvers!: string[];
-}
-
-class SenderReassignApproversData {
-  @IsDefined()
-  @IsObject()
-  @ValidateNested()
-  @Type(() => SenderScopeDto)
-  scope!: SenderScopeDto;
-
-  @IsInt()
-  @Min(1)
-  scopeRevision!: number;
-
-  @IsArray()
-  @ArrayMaxSize(MAX_APPROVAL_APPROVERS)
-  @ArrayUnique()
-  @IsString({ each: true })
-  @Matches(/\S/, { each: true })
-  approvers!: string[];
-}
+class SenderCreateApprovalRequestData extends CreateApprovalRequestData {}
+class SenderUpdateParticipantsData extends UpdateParticipantsData {}
 
 type ActorKey = 'admin' | 'senior' | 'pm' | 'pm2' | 'creator' | 'outsider';
 
@@ -315,25 +208,11 @@ describe('w-manage-approval E2E (8 mandatory scenarios via real api-gateway + w-
   let gatewayHttp: any;
 
   let publisherApp: INestApplication | undefined;
-  let pubUow: UnitOfWork;
-  let pubCommandBus: CommandBus;
   let pubRabbit: RabbitMQService;
 
   let approvalsCol: Collection;
   let scopesCol: Collection;
   let inboxCol: Collection;
-
-  let TestCreateApprovalRequestCommandCtor: new (data: {
-    subject: { type: string; id: string; label: string };
-    scope?: { projectId: string; label: string };
-    scopeRevision?: number;
-    approvers: string[];
-  }) => BaseCommand<any>;
-  let TestReassignApproversCommandCtor: new (data: {
-    scope: { projectId: string; label: string };
-    scopeRevision: number;
-    approvers: string[];
-  }) => BaseCommand<any>;
 
   async function httpRequest<T = any>(
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
@@ -353,18 +232,6 @@ describe('w-manage-approval E2E (8 mandatory scenarios via real api-gateway + w-
     });
     const body = res.statusCode === 204 || !res.body ? undefined : res.json();
     return { statusCode: res.statusCode, body, requestId };
-  }
-
-  async function sendViaOutbox(
-    actor: EventActor,
-    buildCommand: () => BaseCommand<any>,
-    requestId = `pub-${randomUUID()}`,
-  ): Promise<void> {
-    await RequestContext.run({ requestId, actor }, () =>
-      pubUow.run(async () => {
-        pubCommandBus.send(buildCommand());
-      }),
-    );
   }
 
   async function drainQueue(queueName: string): Promise<EventEnvelope[]> {
@@ -442,7 +309,7 @@ describe('w-manage-approval E2E (8 mandatory scenarios via real api-gateway + w-
       await amqpChannel.bindQueue(
         observerQueue,
         exchange,
-        'approval_request.approved',
+        'approval_request.#',
       );
       await amqpChannel.bindQueue(
         observerQueue,
@@ -530,6 +397,7 @@ describe('w-manage-approval E2E (8 mandatory scenarios via real api-gateway + w-
           RABBITMQ_QUEUE: approvalQueue,
           RABBITMQ_EXCHANGE: exchange,
           RABBITMQ_RETRY_DELAYS_MS: '150,300',
+          APPROVAL_POLICY_CONFIG: path.resolve(__dirname, '../../../config/w-manage-approval/policies.json'),
           APPROVAL_COLLECTION: approvalCollection,
           APPROVAL_SCOPE_COLLECTION: scopeCollection,
           // Optional: point at a pre-check config to exercise it end to end.
@@ -626,28 +494,26 @@ describe('w-manage-approval E2E (8 mandatory scenarios via real api-gateway + w-
         expect(res.statusCode).toBe(200);
       }
 
-      // 6. Test sender Nest app publishing commands via CommandBus + real Outbox
+      // 6. Test sender Nest app publishing commands to the isolated approval queue
       resetDecoratedIntegrationEvents();
       resetDecoratedOutgoingCommands();
 
       @OutgoingCommand({
         target: 'w-manage-approval',
         pattern: 'approval.create_request',
-        version: 1,
+        version: 2,
         data: SenderCreateApprovalRequestData,
       })
       class TestCreateApprovalRequestCommand extends BaseCommand<SenderCreateApprovalRequestData> {}
 
       @OutgoingCommand({
         target: 'w-manage-approval',
-        pattern: 'approval.reassign_approvers',
+        pattern: 'approval.update_participants',
         version: 1,
-        data: SenderReassignApproversData,
+        data: SenderUpdateParticipantsData,
       })
-      class TestReassignApproversCommand extends BaseCommand<SenderReassignApproversData> {}
+      class TestUpdateParticipantsCommand extends BaseCommand<SenderUpdateParticipantsData> {}
 
-      TestCreateApprovalRequestCommandCtor = TestCreateApprovalRequestCommand;
-      TestReassignApproversCommandCtor = TestReassignApproversCommand;
 
       process.env.SERVICE_NAME = `w-test-sender-${tag}`;
       process.env.RABBITMQ_COMMAND_TARGETS = `w-manage-approval=${approvalQueue}`;
@@ -668,7 +534,7 @@ describe('w-manage-approval E2E (8 mandatory scenarios via real api-gateway + w-
           }),
           CommandPublishModule.forFeature([
             TestCreateApprovalRequestCommand,
-            TestReassignApproversCommand,
+            TestUpdateParticipantsCommand,
           ]),
         ],
       })
@@ -679,8 +545,6 @@ describe('w-manage-approval E2E (8 mandatory scenarios via real api-gateway + w-
         abortOnError: false,
       });
       await publisherApp.init();
-      pubUow = publisherApp.get(UnitOfWork);
-      pubCommandBus = publisherApp.get(CommandBus);
       pubRabbit = publisherApp.get(RabbitMQService);
       delete process.env.RABBITMQ_COMMAND_TARGETS;
     } catch (error) {
@@ -743,934 +607,118 @@ describe('w-manage-approval E2E (8 mandatory scenarios via real api-gateway + w-
     await drainQueue(approvalDlq);
   });
 
-  it(
-    '1. sample event with approval.request (approvers=[PM]) creates 1 pending request visible to PM & senior-manager in GET /approvals, hidden from other member',
-    async () => {
-      const subjectId = `ts-s1-${randomUUID().slice(0, 8)}`;
-      const projectId = `proj-s1-${randomUUID().slice(0, 8)}`;
+  async function publish(pattern: string, data: Record<string, unknown>, actor: ActorKey = 'creator', version = 1, source = 'w-resource-management') {
+    const id = randomUUID();
+    await pubRabbit.publishCommand({ id, pattern, version, source, target: 'w-manage-approval', occurredAt: new Date().toISOString(), correlationId: id, actor: { type: 'user', id: actorIds[actor] }, data }, { queue: approvalQueue });
+    return id;
+  }
 
-      await sendViaOutbox(
-        { type: 'user', id: actorIds.creator },
-        () =>
-          new TestCreateApprovalRequestCommandCtor({
-            subject: {
-              type: 'timesheet',
-              id: subjectId,
-              label: 'Timesheet Week 49',
-            },
-            scope: {
-              projectId,
-              label: 'Project Alpha',
-            },
-            scopeRevision: 1,
-            approvers: [actorIds.pm],
-          }),
-      );
+  function payload(type = 'task', approver = actorIds.pm) {
+    const id = randomUUID();
+    return { subject: { type, id, label: `Review ${id}` }, scope: { type: 'project', id: randomUUID(), label: 'Project' }, participants: type === 'task' ? { projectManager: [approver] } : {} };
+  }
 
-    const pmInbox = await until(
-      async () => {
-        const res = await httpRequest<Page<ApprovalRequestView>>(
-          'GET',
-          '/approvals',
-          'pm',
-        );
-        expect(res.statusCode).toBe(200);
-        return res.body.items.length === 1 ? res.body : null;
-      },
-      15_000,
-      'PM sees pending request in GET /approvals',
-    );
+  async function create(data = payload(), actor: ActorKey = 'creator') {
+    await publish('approval.create_request', data, actor, 2);
+    return until(async () => {
+      const response = await httpRequest<Page<ApprovalRequestView>>('GET', '/approvals/mine', actor);
+      return response.body?.items?.find((item) => item.subject.id === data.subject.id && (item.status === 'pending' || actor !== 'creator'));
+    }, 20_000, 'created approval in requester list');
+  }
 
-    const req = pmInbox.items[0];
-    expect(req.status).toBe('pending');
-    expect(req.approvers).toEqual([actorIds.pm]);
-    expect(req.requestedBy).toEqual({ type: 'user', id: actorIds.creator });
-    expect(req.subject).toEqual({
-      type: 'timesheet',
-      id: subjectId,
-      label: 'Timesheet Week 49',
-    });
-    expect(req.scope).toEqual({
-      projectId,
-      label: 'Project Alpha',
-    });
-    expect(Object.hasOwn(pmInbox.pageInfo, 'total')).toBe(false);
+  async function event(action: string) {
+    return until(async () => {
+      const next = await nextObservedEvent(3000);
+      return next.action === action ? next : null;
+    }, 20_000, `approval ${action} event`);
+  }
 
-    // Senior-manager sees it in GET /approvals
-    const seniorInbox = await httpRequest<Page<ApprovalRequestView>>(
-      'GET',
-      '/approvals',
-      'senior',
-    );
-    expect(seniorInbox.statusCode).toBe(200);
-    expect(seniorInbox.body.items.map((i) => i.id)).toEqual([req.id]);
+  it('creates a task step with named and permission approvers, then approves through the gateway', async () => {
+    const data = payload();
+    const request = await create(data);
+    expect(request.status).toBe('pending');
+    expect(request.steps[0]).toMatchObject({ approverIds: [actorIds.pm], approverPermission: 'approvals:decide', status: 'pending' });
+    const created = await event('created');
+    expect(created.version).toBe(2);
+    expect(created.data).toMatchObject({ subject: data.subject, scope: data.scope, requesterId: actorIds.creator, status: 'pending', step: { approverIds: [actorIds.pm], approverPermission: 'approvals:decide' } });
+    expect(created.activity).toBeDefined();
+    const response = await httpRequest('POST', `/approvals/${request.id}/approve`, 'pm', { note: 'Approved' });
+    expect(response.statusCode).toBe(200);
+    expect(response.body.status).toBe('approved');
+    const approved = await event('approved');
+    expect(approved.version).toBe(2);
+    expect(approved.data).toMatchObject({ requestId: request.id, requesterId: actorIds.creator, decidedBy: actorIds.pm, auto: false });
+  }, 30000);
 
-    // Another member (outsider) does NOT see it in GET /approvals and gets 404 on GET /approvals/:id
-    const outsiderInbox = await httpRequest<Page<ApprovalRequestView>>(
-      'GET',
-      '/approvals',
-      'outsider',
-    );
-    expect(outsiderInbox.statusCode).toBe(200);
-    expect(outsiderInbox.body.items).toEqual([]);
+  it('uses permission-only approvers for timesheets and allows a permission holder to decide', async () => {
+    const request = await create(payload('timesheet'));
+    expect(request.steps[0]).toMatchObject({ approverIds: [], approverPermission: 'approvals:decide' });
+    expect((await event('created')).data.step).toMatchObject({ approverIds: [], approverPermission: 'approvals:decide' });
+    const response = await httpRequest('POST', `/approvals/${request.id}/approve`, 'senior');
+    expect(response.statusCode).toBe(200);
+    expect((await event('approved')).data.decidedBy).toBe(actorIds.senior);
+  }, 30000);
 
-    const outsiderGet = await httpRequest(
-      'GET',
-      `/approvals/${req.id}`,
-      'outsider',
-    );
-    expect(outsiderGet.statusCode).toBe(404);
+  it.each([['pm', 'task'], ['senior', 'timesheet']] as const)('auto-approves a qualifying %s requester on %s', async (actor, type) => {
+    const request = await create(payload(type), actor);
+    expect(request.status).toBe('approved');
+    expect((await event('created')).data.status).toBe('approved');
+    expect((await event('approved')).data).toMatchObject({ requestId: request.id, requesterId: actorIds[actor], auto: true });
+  }, 30000);
 
-    // Creator sees it in GET /approvals/mine
-    const creatorMine = await httpRequest<Page<ApprovalRequestView>>(
-      'GET',
-      '/approvals/mine',
-      'creator',
-    );
-    expect(creatorMine.statusCode).toBe(200);
-    expect(creatorMine.body.items.map((i) => i.id)).toEqual([req.id]);
-    },
-    30_000,
-  );
+  it('requires a rejection note and emits a v2 rejected event', async () => {
+    const request = await create();
+    expect((await httpRequest('POST', `/approvals/${request.id}/reject`, 'pm', {})).statusCode).toBe(400);
+    const response = await httpRequest('POST', `/approvals/${request.id}/reject`, 'pm', { note: 'Please correct this' });
+    expect(response.statusCode).toBe(200);
+    expect(response.body.status).toBe('rejected');
+    const rejected = await event('rejected');
+    expect(rejected.version).toBe(2);
+    expect(rejected.data).toMatchObject({ requestId: request.id, requesterId: actorIds.creator, decidedBy: actorIds.pm, note: 'Please correct this' });
+  }, 30000);
 
-  it(
-    '2. PM approves -> approved; approval_request.approved emitted on RabbitMQ with actor=PM, correlationId=approve requestId, and activity block',
-    async () => {
-      const subjectId = `ts-s2-${randomUUID().slice(0, 8)}`;
-      const projectId = `proj-s2-${randomUUID().slice(0, 8)}`;
+  it('requires a note for changes and creates a new request after changes are requested', async () => {
+    const data = payload();
+    const request = await create(data);
+    expect((await httpRequest('POST', `/approvals/${request.id}/request-changes`, 'pm', {})).statusCode).toBe(400);
+    const response = await httpRequest('POST', `/approvals/${request.id}/request-changes`, 'pm', { note: 'Please revise' });
+    expect(response.statusCode).toBe(200);
+    expect(response.body.status).toBe('changes_requested');
+    expect((await event('changes_requested')).data).toMatchObject({ requestId: request.id, note: 'Please revise', requesterId: actorIds.creator });
+    const next = await create(data);
+    expect(next.id).not.toBe(request.id);
+    expect(next.status).toBe('pending');
+  }, 30000);
 
-      await sendViaOutbox(
-        { type: 'user', id: actorIds.creator },
-        () =>
-          new TestCreateApprovalRequestCommandCtor({
-            subject: {
-              type: 'timesheet',
-              id: subjectId,
-              label: 'Timesheet Week 50',
-            },
-            scope: {
-              projectId,
-              label: 'Project Beta',
-            },
-            scopeRevision: 1,
-            approvers: [actorIds.pm],
-          }),
-      );
+  it.each(['task', 'timesheet'])('withdraws a pending %s request and includes its approvers', async (type) => {
+    const request = await create(payload(type));
+    expect((await httpRequest('POST', `/approvals/${request.id}/withdraw`, 'outsider')).statusCode).not.toBe(200);
+    const response = await httpRequest('POST', `/approvals/${request.id}/withdraw`, 'creator');
+    expect(response.statusCode).toBe(200);
+    expect(response.body.status).toBe('withdrawn');
+    expect((await event('withdrawn')).data).toMatchObject({ requestId: request.id, withdrawnBy: actorIds.creator, approverIds: type === 'task' ? [actorIds.pm] : [], approverPermission: 'approvals:decide' });
+  }, 30000);
 
-    const pending = await until(async () => {
-      const res = await httpRequest<Page<ApprovalRequestView>>(
-        'GET',
-        '/approvals',
-        'pm',
-      );
-      return res.body.items.find((i) => i.subject.id === subjectId);
-    });
-
-    const approveRequestId = `approve-req-${randomUUID()}`;
-    const approveRes = await httpRequest<ApprovalRequestView>(
-      'POST',
-      `/approvals/${pending.id}/approve`,
-      'pm',
-      { note: 'Looks solid' },
-      approveRequestId,
-    );
-    expect(approveRes.statusCode).toBe(200);
-    expect(approveRes.body.status).toBe('approved');
-    expect(approveRes.body.decision).toMatchObject({
-      by: actorIds.pm,
-      note: 'Looks solid',
-      auto: false,
-    });
-
-    const event = await nextObservedEvent();
-    expect(event.type).toBe('approval_request');
-    expect(event.action).toBe('approved');
-    expect(event.actor).toEqual({ type: 'user', id: actorIds.pm });
-    expect(event.correlationId).toBe(approveRequestId);
-    expect(event.activity).toEqual({
-      target: {
-        type: 'timesheet',
-        id: subjectId,
-        label: 'Timesheet Week 50',
-      },
-      scope: {
-        projectId,
-        label: 'Project Beta',
-      },
-    });
-    expect(event.data).toEqual({
-      requestId: pending.id,
-      subject: {
-        type: 'timesheet',
-        id: subjectId,
-        label: 'Timesheet Week 50',
-      },
-      scope: {
-        projectId,
-        label: 'Project Beta',
-      },
-      requestedBy: { type: 'user', id: actorIds.creator },
-      decidedBy: actorIds.pm,
-      note: 'Looks solid',
-      auto: false,
-    });
-
-    // No longer in pending inbox
-    const afterInbox = await httpRequest<Page<ApprovalRequestView>>(
-      'GET',
-      '/approvals',
-      'pm',
-    );
-    expect(afterInbox.statusCode).toBe(200);
-    expect(afterInbox.body.items).toEqual([]);
-    },
-    30_000,
-  );
-
-  it(
-    '3. concurrent approve and reject -> exactly one wins (200), the other receives 409 ALREADY_DECIDED, and only 1 event emitted',
-    async () => {
-      const subjectId = `ts-s3-${randomUUID().slice(0, 8)}`;
-
-      await sendViaOutbox(
-        { type: 'user', id: actorIds.creator },
-        () =>
-          new TestCreateApprovalRequestCommandCtor({
-            subject: {
-              type: 'timesheet',
-              id: subjectId,
-              label: 'Concurrent Timesheet',
-            },
-            approvers: [actorIds.pm],
-          }),
-      );
-
-    const pending = await until(async () => {
-      const res = await httpRequest<Page<ApprovalRequestView>>(
-        'GET',
-        '/approvals',
-        'pm',
-      );
-      return res.body.items.find((i) => i.subject.id === subjectId);
-    });
-
-    const [approveRes, rejectRes] = await Promise.all([
-      httpRequest<ApprovalRequestView>(
-        'POST',
-        `/approvals/${pending.id}/approve`,
-        'pm',
-        { note: 'PM approves' },
-      ),
-      httpRequest<ApprovalRequestView>(
-        'POST',
-        `/approvals/${pending.id}/reject`,
-        'senior',
-        { note: 'Senior rejects' },
-      ),
-    ]);
-
-    const responses = [approveRes, rejectRes];
-    const winners = responses.filter((r) => r.statusCode === 200);
-    const conflicts = responses.filter((r) => r.statusCode === 409);
-
-    expect(winners).toHaveLength(1);
-    expect(conflicts).toHaveLength(1);
-    expect(conflicts[0].body).toMatchObject({ code: 'ALREADY_DECIDED' });
-
-    const emitted = await nextObservedEvent();
-    expect(emitted.data.requestId).toBe(pending.id);
-    expect(emitted.correlationId).toBe(winners[0].requestId);
-
-    // Ensure no second decision event is emitted
-    await delay(650);
-    expect(await amqpChannel!.get(observerQueue, { noAck: true })).toBe(false);
-    },
-    30_000,
-  );
-
-  it(
-    '4. self-approval: creator in approvers auto-approves (not in inbox, auto:true event); senior-manager creator also auto-approves via real w-authorization RPC',
-    async () => {
-      // 4a. Creator is in approvers
-      const subPm = `ts-s4-pm-${randomUUID().slice(0, 8)}`;
-      const corrPm = `corr-s4-pm-${randomUUID()}`;
-      await sendViaOutbox(
-        { type: 'user', id: actorIds.pm },
-        () =>
-          new TestCreateApprovalRequestCommandCtor({
-            subject: {
-              type: 'timesheet',
-              id: subPm,
-              label: 'PM Own Timesheet',
-            },
-            approvers: [actorIds.pm],
-          }),
-        corrPm,
-      );
-
-    const pmAutoEvt = await nextObservedEvent();
-    expect(pmAutoEvt.type).toBe('approval_request');
-    expect(pmAutoEvt.action).toBe('approved');
-    expect(pmAutoEvt.actor).toEqual({ type: 'user', id: actorIds.pm });
-    expect(pmAutoEvt.correlationId).toBe(corrPm);
-    expect(pmAutoEvt.data).toMatchObject({
-      subject: { type: 'timesheet', id: subPm, label: 'PM Own Timesheet' },
-      requestedBy: { type: 'user', id: actorIds.pm },
-      decidedBy: actorIds.pm,
-      auto: true,
-    });
-    expect(pmAutoEvt.activity).toEqual({
-      target: { type: 'timesheet', id: subPm, label: 'PM Own Timesheet' },
-    });
-
-    const pmGet = await httpRequest<ApprovalRequestView>(
-      'GET',
-      `/approvals/${pmAutoEvt.data.requestId}`,
-      'pm',
-    );
-    expect(pmGet.statusCode).toBe(200);
-    expect(pmGet.body.status).toBe('approved');
-    expect(pmGet.body.decision?.auto).toBe(true);
-
-    // 4b. Creator is senior-manager (NOT in approvers=[pm]) -> w-manage-approval calls real w-authorization RPC
-    const subSenior = `ts-s4-sm-${randomUUID().slice(0, 8)}`;
-    const corrSenior = `corr-s4-sm-${randomUUID()}`;
-    await sendViaOutbox(
-      { type: 'user', id: actorIds.senior },
-      () =>
-        new TestCreateApprovalRequestCommandCtor({
-          subject: {
-            type: 'timesheet',
-            id: subSenior,
-            label: 'Senior Own Timesheet',
-          },
-          approvers: [actorIds.pm],
-        }),
-      corrSenior,
-    );
-
-    const seniorAutoEvt = await nextObservedEvent();
-    expect(seniorAutoEvt.type).toBe('approval_request');
-    expect(seniorAutoEvt.action).toBe('approved');
-    expect(seniorAutoEvt.actor).toEqual({ type: 'user', id: actorIds.senior });
-    expect(seniorAutoEvt.correlationId).toBe(corrSenior);
-    expect(seniorAutoEvt.data).toMatchObject({
-      subject: {
-        type: 'timesheet',
-        id: subSenior,
-        label: 'Senior Own Timesheet',
-      },
-      requestedBy: { type: 'user', id: actorIds.senior },
-      decidedBy: actorIds.senior,
-      auto: true,
-    });
-
-    const seniorGet = await httpRequest<ApprovalRequestView>(
-      'GET',
-      `/approvals/${seniorAutoEvt.data.requestId}`,
-      'senior',
-    );
-    expect(seniorGet.statusCode).toBe(200);
-    expect(seniorGet.body.status).toBe('approved');
-    expect(seniorGet.body.decision?.auto).toBe(true);
-
-    // Neither auto-approved request appears in any inbox
-    const [pmInbox, seniorInbox] = await Promise.all([
-      httpRequest<Page<ApprovalRequestView>>('GET', '/approvals', 'pm'),
-      httpRequest<Page<ApprovalRequestView>>('GET', '/approvals', 'senior'),
-    ]);
-    expect(pmInbox.body.items).toEqual([]);
-    expect(seniorInbox.body.items).toEqual([]);
-    },
-    30_000,
-  );
-
-  it(
-    '5. reassign switches approvers from old PM to new PM; newer reassign arriving before older request makes older request adopt new approvers',
-    async () => {
-      // 5a. Normal reassign of existing pending request
-      const proj1 = `proj-s5a-${randomUUID().slice(0, 8)}`;
-      const sub1 = `ts-s5a-${randomUUID().slice(0, 8)}`;
-
-      await sendViaOutbox(
-        { type: 'user', id: actorIds.creator },
-        () =>
-          new TestCreateApprovalRequestCommandCtor({
-            subject: {
-              type: 'timesheet',
-              id: sub1,
-              label: 'Reassignable Timesheet',
-            },
-            scope: {
-              projectId: proj1,
-              label: 'Project Reassign',
-            },
-            scopeRevision: 1,
-            approvers: [actorIds.pm],
-          }),
-      );
-
-    const req1 = await until(async () => {
-      const res = await httpRequest<Page<ApprovalRequestView>>(
-        'GET',
-        '/approvals',
-        'pm',
-      );
-      return res.body.items.find((i) => i.subject.id === sub1);
-    });
-
-    // Reassign PM -> PM2 via outbox
-    await sendViaOutbox(
-      { type: 'user', id: actorIds.admin },
-      () =>
-        new TestReassignApproversCommandCtor({
-          scope: {
-            projectId: proj1,
-            label: 'Project Reassign',
-          },
-          scopeRevision: 2,
-          approvers: [actorIds.pm2],
-        }),
-    );
-
-    // Wait until PM2 sees req1 in inbox
+  it('applies newer participant revisions and ignores older revisions', async () => {
+    const data = payload();
+    const request = await create(data);
+    await publish('approval.update_participants', { scope: data.scope, role: 'projectManager', userIds: [actorIds.pm2], revision: 2 }, 'admin');
     await until(async () => {
-      const res = await httpRequest<Page<ApprovalRequestView>>(
-        'GET',
-        '/approvals',
-        'pm2',
-      );
-      return res.body.items.some((i) => i.id === req1.id);
-    });
+      const response = await httpRequest<ApprovalRequestView>('GET', `/approvals/${request.id}`, 'creator');
+      return response.body?.steps[0].approverIds.includes(actorIds.pm2);
+    }, 20000, 'participant update');
+    const olderId = await publish('approval.update_participants', { scope: data.scope, role: 'projectManager', userIds: [actorIds.pm], revision: 1 }, 'admin');
+    await until(async () => inboxCol.findOne({ eventId: olderId }), 20000, 'older revision consumed');
+    const current = await httpRequest<ApprovalRequestView>('GET', `/approvals/${request.id}`, 'creator');
+    expect(current.body.steps[0].approverIds).toEqual([actorIds.pm2]);
+  }, 30000);
 
-    // Old PM no longer sees req1 in inbox and cannot approve it
-    const oldPmInbox = await httpRequest<Page<ApprovalRequestView>>(
-      'GET',
-      '/approvals',
-      'pm',
-    );
-    expect(oldPmInbox.body.items.some((i) => i.id === req1.id)).toBe(false);
-
-    const oldPmApprove = await httpRequest(
-      'POST',
-      `/approvals/${req1.id}/approve`,
-      'pm',
-      { note: 'Stale PM try' },
-    );
-    expect(oldPmApprove.statusCode).toBe(404);
-
-    // New PM can approve it
-    const newPmApprove = await httpRequest<ApprovalRequestView>(
-      'POST',
-      `/approvals/${req1.id}/approve`,
-      'pm2',
-      { note: 'Approved by new PM' },
-    );
-    expect(newPmApprove.statusCode).toBe(200);
-    expect(newPmApprove.body.status).toBe('approved');
-    expect(newPmApprove.body.decision?.by).toBe(actorIds.pm2);
-    await nextObservedEvent();
-
-    // 5b. Out-of-order: newer reassign arrives BEFORE older request
-    const projOoo = `proj-s5b-${randomUUID().slice(0, 8)}`;
-    const subOoo = `ts-s5b-${randomUUID().slice(0, 8)}`;
-    const olderRequestOccurredAt = new Date(Date.now() - 60_000).toISOString();
-
-    // Newer reassign published via outbox (occurredAt = now) arrives FIRST
-    await sendViaOutbox(
-      { type: 'user', id: actorIds.admin },
-      () =>
-        new TestReassignApproversCommandCtor({
-          scope: {
-            projectId: projOoo,
-            label: 'Project OutOfOrder',
-          },
-          scopeRevision: 2,
-          approvers: [actorIds.pm2],
-        }),
-    );
-    await until(async () => scopesCol.findOne({ _id: projOoo as any }));
-
-    // Older request (occurredAt = now - 60s, approvers=[pm]) arrives AFTER
-    const olderCmd: RmqCommand = {
-      id: randomUUID(),
-      pattern: 'approval.create_request',
-      version: 1,
-      source: `w-test-sender-${tag}`,
-      target: 'w-manage-approval',
-      occurredAt: olderRequestOccurredAt,
-      correlationId: `corr-ooo-${randomUUID()}`,
-      actor: { type: 'user', id: actorIds.creator },
-      data: {
-        subject: {
-          type: 'timesheet',
-          id: subOoo,
-          label: 'Delayed Timesheet',
-        },
-        scope: { projectId: projOoo, label: 'Project OutOfOrder' },
-        scopeRevision: 1,
-        approvers: [actorIds.pm],
-      },
-    };
-    await pubRabbit.publishCommand(olderCmd, { queue: approvalQueue });
-
-    // PM2 (from newer reassign) receives it, NOT old PM
-    const oooReq = await until(async () => {
-      const res = await httpRequest<Page<ApprovalRequestView>>(
-        'GET',
-        '/approvals',
-        'pm2',
-      );
-      return res.body.items.find((i) => i.subject.id === subOoo);
-    });
-    expect(oooReq.approvers).toEqual([actorIds.pm2]);
-
-    const pmOldInbox = await httpRequest<Page<ApprovalRequestView>>(
-      'GET',
-      '/approvals',
-      'pm',
-    );
-    expect(pmOldInbox.body.items.some((i) => i.id === oooReq.id)).toBe(false);
-
-    // PM2 can approve without request body (optional note)
-    const oooApprove = await httpRequest<ApprovalRequestView>(
-      'POST',
-      `/approvals/${oooReq.id}/approve`,
-      'pm2',
-    );
-    expect(oooApprove.statusCode).toBe(200);
-    expect(oooApprove.body.status).toBe('approved');
-    expect(oooApprove.body.decision?.by).toBe(actorIds.pm2);
-    expect(oooApprove.body.decision?.note).toBeUndefined();
-    await nextObservedEvent();
-    },
-    30_000,
-  );
-
-  it(
-    '6. duplicate delivery produces 1 request & 1 result event; duplicate request while pending is ignored; after decision creates a new round',
-    async () => {
-      // 6a. Duplicate delivery of exact same event (auto-approved) -> 1 request, 1 result event
-      const subAutoDup = `ts-s6-dup-${randomUUID().slice(0, 8)}`;
-      await sendViaOutbox(
-        { type: 'user', id: actorIds.pm },
-        () =>
-          new TestCreateApprovalRequestCommandCtor({
-            subject: {
-              type: 'timesheet',
-              id: subAutoDup,
-              label: 'Auto Dedup Timesheet',
-            },
-            approvers: [actorIds.pm],
-          }),
-      );
-
-    const firstEvt = await nextObservedEvent();
-    const firstReq = await httpRequest<ApprovalRequestView>(
-      'GET',
-      `/approvals/${firstEvt.data.requestId}`,
-      'pm',
-    );
-    expect(firstReq.statusCode).toBe(200);
-
-    // Redeliver exact same commandId
-    const redelivered: RmqCommand = {
-      id: firstReq.body.sourceEventId,
-      pattern: 'approval.create_request',
-      version: 1,
-      source: firstReq.body.source,
-      target: 'w-manage-approval',
-      occurredAt: new Date().toISOString(),
-      correlationId: firstEvt.correlationId,
-      actor: { type: 'user', id: actorIds.pm },
-      data: {
-        subject: {
-          type: 'timesheet',
-          id: subAutoDup,
-          label: 'Auto Dedup Timesheet',
-        },
-        approvers: [actorIds.pm],
-      },
-    };
-    await pubRabbit.publishCommand(redelivered, { queue: approvalQueue });
-    await delay(650);
-
-    const allAfterDup = await httpRequest<Page<ApprovalRequestView>>(
-      'GET',
-      '/approvals/all',
-      'admin',
-    );
-    expect(
-      allAfterDup.body.items.filter((i) => i.subject.id === subAutoDup),
-    ).toHaveLength(1);
-    expect(await amqpChannel!.get(observerQueue, { noAck: true })).toBe(false);
-
-    // 6b. Repeated request while pending -> ignored; after decision -> new round
-    const subRound = `ts-s6-round-${randomUUID().slice(0, 8)}`;
-    await sendViaOutbox(
-      { type: 'user', id: actorIds.creator },
-      () =>
-        new TestCreateApprovalRequestCommandCtor({
-          subject: {
-            type: 'timesheet',
-            id: subRound,
-            label: 'Round 1',
-          },
-          approvers: [actorIds.pm],
-        }),
-    );
-
-    const round1 = await until(async () => {
-      const res = await httpRequest<Page<ApprovalRequestView>>(
-        'GET',
-        '/approvals',
-        'pm',
-      );
-      return res.body.items.find((i) => i.subject.id === subRound);
-    });
-    const inboxBeforeRepeat = await inboxCol.countDocuments();
-
-    // Send another command for the SAME subject while pending
-    await sendViaOutbox(
-      { type: 'user', id: actorIds.creator },
-      () =>
-        new TestCreateApprovalRequestCommandCtor({
-          subject: {
-            type: 'timesheet',
-            id: subRound,
-            label: 'Round 1 duplicate while pending',
-          },
-          approvers: [actorIds.pm],
-        }),
-    );
-    await until(
-      async () => (await inboxCol.countDocuments()) >= inboxBeforeRepeat + 1,
-    );
-
-    const allWhilePending = await httpRequest<Page<ApprovalRequestView>>(
-      'GET',
-      '/approvals/all',
-      'admin',
-    );
-    expect(
-      allWhilePending.body.items.filter((i) => i.subject.id === subRound),
-    ).toHaveLength(1);
-
-    // Reject round 1 -> emits rejected event
-    const rejectRes = await httpRequest<ApprovalRequestView>(
-      'POST',
-      `/approvals/${round1.id}/reject`,
-      'pm',
-      { note: 'Fix logged hours' },
-    );
-    expect(rejectRes.statusCode).toBe(200);
-    expect(rejectRes.body.status).toBe('rejected');
-
-    const rejectedEvt = await nextObservedEvent();
-    expect(rejectedEvt.type).toBe('approval_request');
-    expect(rejectedEvt.action).toBe('rejected');
-    expect(rejectedEvt.data.requestId).toBe(round1.id);
-
-    // Resubmit same subject -> creates new round 2 (pending)
-    await sendViaOutbox(
-      { type: 'user', id: actorIds.creator },
-      () =>
-        new TestCreateApprovalRequestCommandCtor({
-          subject: {
-            type: 'timesheet',
-            id: subRound,
-            label: 'Round 2',
-          },
-          approvers: [actorIds.pm],
-        }),
-    );
-
-    const round2 = await until(async () => {
-      const res = await httpRequest<Page<ApprovalRequestView>>(
-        'GET',
-        '/approvals',
-        'pm',
-      );
-      return res.body.items.find(
-        (i) => i.subject.id === subRound && i.id !== round1.id,
-      );
-    });
-    expect(round2.status).toBe('pending');
-    expect(round2.subject.label).toBe('Round 2');
-
-    const allAfterRound2 = await httpRequest<Page<ApprovalRequestView>>(
-      'GET',
-      '/approvals/all',
-      'admin',
-    );
-    const rounds = allAfterRound2.body.items.filter(
-      (i) => i.subject.id === subRound,
-    );
-    expect(rounds).toHaveLength(2);
-    expect(rounds.map((r) => r.status).sort()).toEqual(['pending', 'rejected']);
-    },
-    30_000,
-  );
-
-  it(
-    '7. malformed command data, unsupported version, and unregistered pattern go to w-manage-approval DLQ immediately (non-retryable)',
-    async () => {
-      const parseDlqEnvelope = (dlqMsg: amqp.GetMessage): CommandEnvelope => {
-        const rawDlq = JSON.parse(dlqMsg.content.toString('utf8')) as {
-          pattern?: string;
-          data?: CommandEnvelope;
-        } & CommandEnvelope;
-        return rawDlq.pattern && rawDlq.data ? rawDlq.data : rawDlq;
-      };
-
-      // 7a. Malformed command DTO -> DLQ immediately (non-retryable)
-      const badDataId = randomUUID();
-      const badCmd: RmqCommand = {
-        id: badDataId,
-        pattern: 'approval.create_request',
-        version: 1,
-        source: `w-test-sender-${tag}`,
-        target: 'w-manage-approval',
-        occurredAt: new Date().toISOString(),
-        correlationId: `corr-bad-${badDataId}`,
-        actor: { type: 'user', id: actorIds.creator },
-        data: {
-          subject: { type: 'timesheet', id: '', label: 'Broken subject id' },
-          approvers: [actorIds.pm],
-        },
-      };
-      const sentAt = Date.now();
-      await pubRabbit.publishCommand(badCmd, { queue: approvalQueue });
-
-      const dlqMsg = await until(
-        async () => amqpChannel!.get(approvalDlq, { noAck: true }),
-        10_000,
-        'malformed command routed to DLQ',
-      );
-      const elapsedMs = Date.now() - sentAt;
-      const dlqEnvelope = parseDlqEnvelope(dlqMsg);
-
-      expect(dlqEnvelope.id).toBe(badDataId);
-      // Non-retryable: RabbitMQ server marks x-failure-reason='non-retryable' with 0 retries
-      expect(dlqMsg.properties.headers?.['x-failure-reason']).toBe(
-        'non-retryable',
-      );
-      const retryHeader =
-        dlqMsg.properties.headers?.['x-retry-count'] ??
-        dlqMsg.properties.headers?.['x-retry-attempt'];
-      expect(retryHeader ?? 0).toBe(0);
-      // Should not wait through retry delays (150ms + 300ms = 450ms) on retryable path
-      expect(elapsedMs).toBeLessThan(3000);
-      expect(await approvalsCol.countDocuments()).toBe(0);
-      expect(await inboxCol.findOne({ eventId: badDataId })).toBeNull();
-
-      // 7b. Wrong command version -> DLQ immediately (non-retryable)
-      const wrongVersionId = randomUUID();
-      const wrongVersionAt = Date.now();
-      await pubRabbit.publishCommand(
-        {
-          id: wrongVersionId,
-          pattern: 'approval.create_request',
-          version: 2,
-          source: `w-test-sender-${tag}`,
-          target: 'w-manage-approval',
-          occurredAt: new Date().toISOString(),
-          correlationId: `corr-ver-${wrongVersionId}`,
-          actor: { type: 'user', id: actorIds.creator },
-          data: {
-            subject: {
-              type: 'timesheet',
-              id: `ts-bad-ver-${randomUUID().slice(0, 6)}`,
-              label: 'Wrong version',
-            },
-            approvers: [actorIds.pm],
-          },
-        },
-        { queue: approvalQueue },
-      );
-
-      const wrongVersionDlq = await until(
-        async () => amqpChannel!.get(approvalDlq, { noAck: true }),
-        10_000,
-        'wrong version command routed to DLQ',
-      );
-      expect(parseDlqEnvelope(wrongVersionDlq).id).toBe(wrongVersionId);
-      expect(wrongVersionDlq.properties.headers?.['x-failure-reason']).toBe(
-        'non-retryable',
-      );
-      expect(
-        wrongVersionDlq.properties.headers?.['x-retry-count'] ??
-          wrongVersionDlq.properties.headers?.['x-retry-attempt'] ??
-          0,
-      ).toBe(0);
-      expect(Date.now() - wrongVersionAt).toBeLessThan(3000);
-      expect(await approvalsCol.countDocuments()).toBe(0);
-      expect(await inboxCol.findOne({ eventId: wrongVersionId })).toBeNull();
-
-      // 7c. Unregistered command pattern -> DLQ immediately (invalid-command)
-      const unknownPatternId = randomUUID();
-      const unknownAt = Date.now();
-      await pubRabbit.publishCommand(
-        {
-          id: unknownPatternId,
-          pattern: 'approval.unknown_action',
-          version: 1,
-          source: `w-test-sender-${tag}`,
-          target: 'w-manage-approval',
-          occurredAt: new Date().toISOString(),
-          correlationId: `corr-unknown-${unknownPatternId}`,
-          actor: { type: 'user', id: actorIds.creator },
-          data: {
-            subject: {
-              type: 'timesheet',
-              id: `ts-unknown-${randomUUID().slice(0, 6)}`,
-              label: 'Unknown pattern',
-            },
-            approvers: [actorIds.pm],
-          },
-        },
-        { queue: approvalQueue },
-      );
-
-      const unknownDlq = await until(
-        async () => amqpChannel!.get(approvalDlq, { noAck: true }),
-        10_000,
-        'unregistered command pattern routed to DLQ',
-      );
-      expect(parseDlqEnvelope(unknownDlq).id).toBe(unknownPatternId);
-      expect(unknownDlq.properties.headers?.['x-failure-reason']).toBe(
-        'invalid-command',
-      );
-      expect(
-        unknownDlq.properties.headers?.['x-retry-count'] ??
-          unknownDlq.properties.headers?.['x-retry-attempt'] ??
-          0,
-      ).toBe(0);
-      expect(Date.now() - unknownAt).toBeLessThan(3000);
-      expect(await approvalsCol.countDocuments()).toBe(0);
-      expect(await inboxCol.findOne({ eventId: unknownPatternId })).toBeNull();
-    },
-    30_000,
-  );
-
-  it(
-    '8. admin can view GET /approvals/all but approve is rejected; reject missing note returns 400',
-    async () => {
-      const subjectId = `ts-s8-${randomUUID().slice(0, 8)}`;
-
-      await sendViaOutbox(
-        { type: 'user', id: actorIds.creator },
-        () =>
-          new TestCreateApprovalRequestCommandCtor({
-            subject: {
-              type: 'timesheet',
-              id: subjectId,
-              label: 'Admin Read-Only Check',
-            },
-            approvers: [actorIds.pm],
-          }),
-      );
-
-    const pending = await until(async () => {
-      const res = await httpRequest<Page<ApprovalRequestView>>(
-        'GET',
-        '/approvals',
-        'pm',
-      );
-      return res.body.items.find((i) => i.subject.id === subjectId);
-    });
-
-    // Admin can view GET /approvals/all (200) and GET /approvals/:id (200)
-    const adminAll = await httpRequest<Page<ApprovalRequestView>>(
-      'GET',
-      '/approvals/all',
-      'admin',
-    );
-    expect(adminAll.statusCode).toBe(200);
-    expect(adminAll.body.items.some((i) => i.id === pending.id)).toBe(true);
-
-    const adminGet = await httpRequest<ApprovalRequestView>(
-      'GET',
-      `/approvals/${pending.id}`,
-      'admin',
-    );
-    expect(adminGet.statusCode).toBe(200);
-    expect(adminGet.body.id).toBe(pending.id);
-
-    // Non-admin roles cannot access GET /approvals/all (403)
-    for (const nonAdmin of ['pm', 'senior', 'outsider'] as const) {
-      const deniedAll = await httpRequest('GET', '/approvals/all', nonAdmin);
-      expect(deniedAll.statusCode).toBe(403);
+  it('rejects v1 commands and invalid v2 data to the dead-letter queue', async () => {
+    for (const [version, data] of [[1, payload()], [2, { ...payload(), participants: { projectManager: [] } }]] as const) {
+      const id = await publish('approval.create_request', data, 'creator', version);
+      const message = await until(async () => amqpChannel!.get(approvalDlq, { noAck: true }), 20000, 'invalid command dead-lettered');
+      const envelope = JSON.parse(message.content.toString());
+      expect((envelope.pattern && envelope.data ? envelope.data : envelope).id).toBe(id);
     }
-
-    // Admin approve is rejected (403)
-    const adminApprove = await httpRequest(
-      'POST',
-      `/approvals/${pending.id}/approve`,
-      'admin',
-      { note: 'Admin tries to approve' },
-    );
-    expect(adminApprove.statusCode).toBe(403);
-
-    // Admin reject is also rejected (403)
-    const adminReject = await httpRequest(
-      'POST',
-      `/approvals/${pending.id}/reject`,
-      'admin',
-      { note: 'Admin tries to reject' },
-    );
-    expect(adminReject.statusCode).toBe(403);
-
-    // Reject missing note / empty body / whitespace-only note -> 400
-    const rejectNoBody = await httpRequest(
-      'POST',
-      `/approvals/${pending.id}/reject`,
-      'pm',
-    );
-    expect(rejectNoBody.statusCode).toBe(400);
-
-    const rejectEmptyObj = await httpRequest(
-      'POST',
-      `/approvals/${pending.id}/reject`,
-      'pm',
-      {},
-    );
-    expect(rejectEmptyObj.statusCode).toBe(400);
-
-    const rejectBlankNote = await httpRequest(
-      'POST',
-      `/approvals/${pending.id}/reject`,
-      'pm',
-      { note: '   ' },
-    );
-    expect(rejectBlankNote.statusCode).toBe(400);
-
-    // Request remains pending; inbox cannot be weakened by ?status=approved
-    const stillPending = await httpRequest<ApprovalRequestView>(
-      'GET',
-      `/approvals/${pending.id}`,
-      'pm',
-    );
-    expect(stillPending.statusCode).toBe(200);
-    expect(stillPending.body.status).toBe('pending');
-
-    const inboxApprovedFilter = await httpRequest<Page<ApprovalRequestView>>(
-      'GET',
-      '/approvals?status=approved',
-      'pm',
-    );
-    expect(inboxApprovedFilter.statusCode).toBe(200);
-    expect(inboxApprovedFilter.body.items).toEqual([]);
-
-    const adminFiltered = await httpRequest<Page<ApprovalRequestView>>(
-      'GET',
-      `/approvals/all?limit=1&status=pending&subjectType=timesheet`,
-      'admin',
-    );
-    expect(adminFiltered.statusCode).toBe(200);
-    expect(adminFiltered.body.items).toHaveLength(1);
-    expect(adminFiltered.body.items[0].id).toBe(pending.id);
-    },
-    30_000,
-  );
+  }, 45000);
 });

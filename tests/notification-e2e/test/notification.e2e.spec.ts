@@ -224,7 +224,7 @@ describe('notification E2E (8 scenarios via real HTTP api-gateway + fake JWKS + 
     expect((await listNotifications('pm')).items).toHaveLength(0);
   });
 
-  it('Scenario 2: member sends task to review -> PM notified (approval.pending); reject with reason -> member gets approval.rejected with reason; approve -> member gets approval.approved', async () => {
+  it('Scenario 2: member sends task to review -> PM notified (approval.pending); request changes, withdraw, and approve with notifications', async () => {
     const tasksRes = await stack.httpRequest(
       'GET',
       `/projects/${mainProject.id}/tasks`,
@@ -297,7 +297,7 @@ describe('notification E2E (8 scenarios via real HTTP api-gateway + fake JWKS + 
     const rejectNote = 'Missing error handling for reconnect';
     const rejectRes = await stack.httpRequest(
       'POST',
-      `/approvals/${req1.id}/reject`,
+      `/approvals/${req1.id}/request-changes`,
       'pm',
       { note: rejectNote },
     );
@@ -306,7 +306,7 @@ describe('notification E2E (8 scenarios via real HTTP api-gateway + fake JWKS + 
     const rejectedPub = await clients.member.waitForPublication(
       (p) =>
         p.data.kind === 'created' &&
-        p.data.notification.template === 'approval.rejected' &&
+        p.data.notification.template === 'approval.changes_requested' &&
         p.data.notification.link?.id === req1.id,
       15_000,
       'member approval.rejected realtime publication',
@@ -315,9 +315,9 @@ describe('notification E2E (8 scenarios via real HTTP api-gateway + fake JWKS + 
       kind: 'created',
       notification: {
         userId: stack.users.member.id,
-        template: 'approval.rejected',
-        title: 'Bị từ chối',
-        body: `Build notification bell bị từ chối: ${rejectNote}`,
+        template: 'approval.changes_requested',
+        title: 'Yêu cầu chỉnh sửa',
+        body: `Yêu cầu chỉnh sửa Build notification bell: ${rejectNote}`,
         params: {
           subjectLabel: 'Build notification bell',
           note: rejectNote,
@@ -329,14 +329,14 @@ describe('notification E2E (8 scenarios via real HTTP api-gateway + fake JWKS + 
       (await listNotifications('member')).items.some(
         (n) =>
           n.link?.id === req1.id &&
-          n.template === 'approval.rejected' &&
+          n.template === 'approval.changes_requested' &&
           n.body.includes(rejectNote),
       ),
     ).toBe(true);
     await clients.pm.assertNoPublication(
       (p) =>
         p.data.kind === 'created' &&
-        p.data.notification.template === 'approval.rejected',
+        p.data.notification.template === 'approval.changes_requested',
       300,
       'pm should not receive approval.rejected',
     );
@@ -345,7 +345,7 @@ describe('notification E2E (8 scenarios via real HTTP api-gateway + fake JWKS + 
     await until(async () => {
       const res = await stack.httpRequest('GET', `/tasks/${task.id}`, 'member');
       return res.body.status === 'in_progress';
-    }, 'task returns to in_progress after rejection');
+    }, 'task returns to in_progress after changes requested');
 
     expect(
       (
@@ -376,9 +376,37 @@ describe('notification E2E (8 scenarios via real HTTP api-gateway + fake JWKS + 
       'pm second approval.pending publication',
     );
 
+    const withdrawRes = await stack.httpRequest(
+      'POST', `/approvals/${req2.id}/withdraw`, 'member', {},
+    );
+    expect(withdrawRes.statusCode).toBe(200);
+    await clients.pm.waitForPublication(
+      (p) => p.data.kind === 'created' &&
+        p.data.notification.template === 'approval.withdrawn' &&
+        p.data.notification.link?.id === req2.id,
+      15_000, 'pm approval.withdrawn publication',
+    );
+    await until(async () => {
+      const res = await stack.httpRequest('GET', `/tasks/${task.id}`, 'member');
+      return res.body.status === 'in_progress';
+    }, 'task returns to in_progress after withdrawal');
+    expect((await stack.httpRequest('POST', `/tasks/${task.id}/status`, 'member', {
+      status: 'in_review',
+    })).statusCode).toBe(200);
+    const req3 = await until(async () => {
+      const inbox = await stack.httpRequest('GET', '/approvals?subjectType=task', 'pm');
+      return inbox.body.items.find((item: { id: string; subject?: { id?: string } }) =>
+        item.subject?.id === task.id && item.id !== req1.id && item.id !== req2.id);
+    }, 'third task approval request in PM inbox');
+    await clients.pm.waitForPublication(
+      (p) => p.data.kind === 'created' && p.data.notification.template === 'approval.pending' &&
+        p.data.notification.link?.id === req3.id,
+      15_000, 'pm third approval.pending publication',
+    );
+
     const approveRes = await stack.httpRequest(
       'POST',
-      `/approvals/${req2.id}/approve`,
+      `/approvals/${req3.id}/approve`,
       'pm',
       { note: 'Looks solid' },
     );
@@ -388,7 +416,7 @@ describe('notification E2E (8 scenarios via real HTTP api-gateway + fake JWKS + 
       (p) =>
         p.data.kind === 'created' &&
         p.data.notification.template === 'approval.approved' &&
-        p.data.notification.link?.id === req2.id,
+        p.data.notification.link?.id === req3.id,
       15_000,
       'member approval.approved realtime publication',
     );
@@ -399,14 +427,15 @@ describe('notification E2E (8 scenarios via real HTTP api-gateway + fake JWKS + 
         template: 'approval.approved',
         title: 'Đã được duyệt',
         body: 'Build notification bell đã được duyệt',
-        link: { type: 'approval', id: req2.id },
+        link: { type: 'approval', id: req3.id },
       },
     });
     expect(
       (await listNotifications('member')).items.some(
-        (n) => n.link?.id === req2.id && n.template === 'approval.approved',
+        (n) => n.link?.id === req3.id && n.template === 'approval.approved',
       ),
     ).toBe(true);
+    await until(async () => (await stack.httpRequest('GET', `/tasks/${task.id}`, 'member')).body.status === 'done', 'task completes after approval');
     await clients.pm.assertNoPublication(
       (p) =>
         p.data.kind === 'created' &&
@@ -460,7 +489,8 @@ describe('notification E2E (8 scenarios via real HTTP api-gateway + fake JWKS + 
     const expectedLabel = `Timesheet ${mainProject.name} tuần ${weekStart}`;
     expect(tsReq.subject.label).toBe(expectedLabel);
     expect(tsReq.scope).toEqual({
-      projectId: mainProject.id,
+      type: 'project',
+      id: mainProject.id,
       label: mainProject.name,
     });
     tsApprovalId = tsReq.id;

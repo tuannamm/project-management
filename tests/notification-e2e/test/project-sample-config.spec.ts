@@ -39,16 +39,21 @@ describe('project sample notification config', () => {
   const rules = parseRules(readJson(RULES_PATH), templates);
 
   it('parses the real rules.json and templates.json without errors', () => {
-    expect(templates.size).toBe(13);
-    expect(parseTemplates(localized.en).size).toBe(13);
+    expect(templates.size).toBe(17);
+    expect(parseTemplates(localized.en).size).toBe(17);
     expect(
       parseRules(readJson(RULES_PATH), parseTemplates(localized.en)),
-    ).toHaveLength(13);
-    expect(rules).toHaveLength(13);
+    ).toHaveLength(18);
+    expect(rules).toHaveLength(18);
     expect(rules.map((rule) => rule.event).sort()).toEqual([
       'approval_request.approved',
+      'approval_request.changes_requested',
       'approval_request.created',
+      'approval_request.escalated',
       'approval_request.rejected',
+      'approval_request.reminder_due',
+      'approval_request.step_advanced',
+      'approval_request.withdrawn',
       'export.completed',
       'export.failed',
       'project.manager_changed',
@@ -135,10 +140,11 @@ describe('project sample notification config', () => {
         envelope: {
           type: 'approval_request',
           action: 'created',
-          version: 1,
+          version: 2,
           actor: { type: 'user', id: 'u-requester-1' },
           data: {
-            approvers: ['u-approver-1', 'u-approver-2'],
+            status: 'pending',
+            step: { approverIds: ['u-approver-1', 'u-approver-2'], approverPermission: 'approvals:decide' },
             subject: { label: 'Ngân sách quý 3' },
             requestId: 'req-101',
           },
@@ -151,11 +157,11 @@ describe('project sample notification config', () => {
         envelope: {
           type: 'approval_request',
           action: 'approved',
-          version: 1,
+          version: 2,
           actor: { type: 'user', id: 'u-approver-1' },
           data: {
             auto: false,
-            requestedBy: { type: 'user', id: 'u-requester-1' },
+            requesterId: 'u-requester-1',
             subject: { label: 'Ngân sách quý 3' },
             requestId: 'req-101',
           },
@@ -168,10 +174,10 @@ describe('project sample notification config', () => {
         envelope: {
           type: 'approval_request',
           action: 'rejected',
-          version: 1,
+          version: 2,
           actor: { type: 'user', id: 'u-approver-1' },
           data: {
-            requestedBy: { type: 'user', id: 'u-requester-1' },
+            requesterId: 'u-requester-1',
             subject: { label: 'Ngân sách quý 3' },
             note: 'Vượt ngân sách cho phép',
             requestId: 'req-101',
@@ -338,10 +344,11 @@ describe('project sample notification config', () => {
     const envelope: RuleEvaluationEnvelope = {
       type: 'approval_request',
       action: 'created',
-      version: 1,
+      version: 2,
       actor: { type: 'user', id: 'u-requester-1' },
       data: {
-        approvers: [],
+        status: 'pending',
+        step: { approverIds: [], approverPermission: 'approvals:decide' },
         subject: { label: 'Ngân sách quý 3' },
         requestId: 'req-102',
       },
@@ -358,18 +365,60 @@ describe('project sample notification config', () => {
   it('produces no notification when an approval is auto-approved', () => {
     const envelope: RuleEvaluationEnvelope = {
       type: 'approval_request',
-      action: 'approved',
-      version: 1,
+      action: 'created',
+      version: 2,
       actor: { type: 'user', id: 'u-approver-1' },
       data: {
-        auto: true,
-        requestedBy: { type: 'user', id: 'u-requester-1' },
+        status: 'approved',
+        step: { approverIds: [] },
+        requesterId: 'u-requester-1',
         subject: { label: 'Ngân sách quý 3' },
         requestId: 'req-103',
       },
     };
 
     expect(matchRules(rules, envelope)).toEqual([]);
+  });
+
+  it.each([
+    ['step_advanced', { step: { approverIds: ['pm'], approverPermission: 'approvals:decide' } }, ['pm'], []],
+    ['reminder_due', { step: { approverIds: [], approverPermission: 'approvals:decide' } }, [], ['approvals:decide']],
+    ['withdrawn', { approverIds: [], approverPermission: 'approvals:decide' }, [], ['approvals:decide']],
+    ['withdrawn', { approverIds: ['pm'], approverPermission: 'approvals:decide' }, ['pm'], []],
+    ['escalated', { addedApproverIds: ['manager'] }, ['manager'], []],
+    ['changes_requested', { requesterId: 'requester', note: 'Please revise' }, ['requester'], []],
+  ])('routes approval %s to the event recipients', (action, data, users, permissions) => {
+    const envelope = { type: 'approval_request', action, version: 1, actor: { type: 'user', id: 'actor' }, data: { ...data, subject: { label: 'Task' }, requestId: 'request' } } as RuleEvaluationEnvelope;
+    const [rule] = matchRules(rules, envelope);
+    const plan = extractRuleExecutionPlan(rule, envelope);
+    expect(plan.explicitUserIds).toEqual(users);
+    expect(plan.permissions).toEqual(permissions);
+  });
+
+  it.each([
+    ['created', 2], ['step_advanced', 1], ['approved', 2], ['rejected', 2],
+  ])('excludes project approval %s while retaining task and timesheet notifications', (action, version) => {
+    for (const subjectType of ['project', 'task', 'timesheet']) {
+      const envelope = {
+        type: 'approval_request', action, version,
+        actor: { type: 'user', id: 'actor' },
+        data: { subject: { type: subjectType, label: 'Subject' }, status: 'pending', auto: false,
+          step: { approverIds: ['approver'] }, requesterId: 'requester', requestId: 'request', note: 'Reason' },
+      } as RuleEvaluationEnvelope;
+      expect(matchRules(rules, envelope)).toHaveLength(subjectType === 'project' ? 0 : 1);
+    }
+  });
+
+  it.each(['changes_requested', 'withdrawn'])('retains %s notifications for projects', (action) => {
+    const envelope = { type: 'approval_request', action, version: 1, actor: { type: 'user', id: 'actor' },
+      data: { subject: { type: 'project', label: 'Project' }, requesterId: 'requester', approverIds: ['approver'], requestId: 'request', note: 'Reason' } } as RuleEvaluationEnvelope;
+    expect(matchRules(rules, envelope)).toHaveLength(1);
+  });
+
+  it('does not notify for auto-approved requests', () => {
+    const envelope = { type: 'approval_request', action: 'approved', version: 2, actor: { type: 'user', id: 'actor' },
+      data: { subject: { type: 'task', label: 'Task' }, requesterId: 'requester', auto: true, requestId: 'request' } } as RuleEvaluationEnvelope;
+    expect(matchRules(rules, envelope)).toHaveLength(0);
   });
 
   it('renders localized task.due_soon content, skips null recipients, and deduplicates same user', async () => {

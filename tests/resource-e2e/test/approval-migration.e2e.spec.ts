@@ -375,7 +375,7 @@ describe('RM3 full-stack E2E: resource approval migration (gateway + resource + 
 
       // =====================================================================
       // Scenario 5: Change PM while task4 is in_review -> project.manager_changed
-      // event + approval.reassign_approvers command reassigns pending approval;
+      // event + approval.update_participants command reassigns pending approval;
       // old PM (memberB) loses inbox visibility & gets 404 on approve; new PM
       // (memberC) sees it and approves -> done.
       // =====================================================================
@@ -490,7 +490,7 @@ describe('RM3 full-stack E2E: resource approval migration (gateway + resource + 
             contentType: 'application/json',
             headers: {
               [EVENT_HEADER]: 1,
-              [EVENT_VERSION_HEADER]: 1,
+              [EVENT_VERSION_HEADER]: 2,
             },
           },
         );
@@ -519,7 +519,7 @@ describe('RM3 full-stack E2E: resource approval migration (gateway + resource + 
         id: lateTaskRejectId,
         type: 'approval_request',
         action: 'rejected',
-        version: 1,
+        version: 2,
         source: 'w-manage-approval',
         occurredAt: new Date().toISOString(),
         correlationId: randomUUID(),
@@ -527,6 +527,7 @@ describe('RM3 full-stack E2E: resource approval migration (gateway + resource + 
         data: {
           requestId: task2Req1.id,
           subject: { type: 'task', id: task2.id },
+          decidedAt: new Date().toISOString(),
           decidedBy: users.memberB.id,
           note: 'Stale old-round reject',
         },
@@ -535,7 +536,7 @@ describe('RM3 full-stack E2E: resource approval migration (gateway + resource + 
         id: lateTsRejectId,
         type: 'approval_request',
         action: 'rejected',
-        version: 1,
+        version: 2,
         source: 'w-manage-approval',
         occurredAt: new Date().toISOString(),
         correlationId: randomUUID(),
@@ -543,6 +544,7 @@ describe('RM3 full-stack E2E: resource approval migration (gateway + resource + 
         data: {
           requestId: tsReq1.id,
           subject: { type: 'timesheet', id: submittedTs.id },
+          decidedAt: new Date().toISOString(),
           decidedBy: users.senior.id,
           note: 'Stale timesheet reject',
         },
@@ -551,7 +553,7 @@ describe('RM3 full-stack E2E: resource approval migration (gateway + resource + 
         id: unknownSubjectId,
         type: 'approval_request',
         action: 'approved',
-        version: 1,
+        version: 2,
         source: 'w-manage-approval',
         occurredAt: new Date().toISOString(),
         correlationId: randomUUID(),
@@ -559,6 +561,7 @@ describe('RM3 full-stack E2E: resource approval migration (gateway + resource + 
         data: {
           requestId: randomUUID(),
           subject: { type: 'unknown_entity', id: randomUUID() },
+          decidedAt: new Date().toISOString(),
           decidedBy: users.senior.id,
         },
       });
@@ -601,7 +604,7 @@ describe('RM3 full-stack E2E: resource approval migration (gateway + resource + 
           source: 'w-resource-management',
           kind: 'command',
           destination: stack.approvalQueue,
-          'envelope.pattern': 'approval.reassign_approvers',
+          'envelope.pattern': 'approval.update_participants',
           status: 'published',
         }),
       ).toBe(1);

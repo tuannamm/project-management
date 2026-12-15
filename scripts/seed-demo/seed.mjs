@@ -138,7 +138,7 @@ for (let i = 1; i <= 3; i++) {
   }
   kinds.task[kinds.task.findIndex(x => x.id === type.id)] = type;
 }
-const demoUsers = users.filter(x => /^uxdemo(?:[1-9]|1[0-2])$/.test(x.username));
+const demoUsers = users.filter(x => /^uxdemo(?:[1-9]|1[0-2])$/.test(x.username)).sort((a, b) => Number(a.username.slice(6)) - Number(b.username.slice(6)));
 const membersOnly = demoUsers.filter(x => !['uxdemo1', 'uxdemo5', 'uxdemo9'].includes(x.username));
 for (let i = 0; i < 10; i++) {
   const key = `DEMO${i + 1}`;
@@ -204,14 +204,14 @@ for (const project of projects.filter(x => /^DEMO[1-4]$/.test(x.key))) {
     const item = tasks.find(x => x.title === `[Demo] ${titles[i]}`);
     let task = await api(`/tasks/${item.id}`);
     const memberToken = demoTokens.get(task.assigneeId);
-    let approvals = (await api(`/approvals/all?limit=100&projectId=${project.id}`)).items;
+    let approvals = (await api(`/approvals/all?limit=100&scopeType=project&scopeId=${project.id}`)).items;
     let request = approvals.find(x => x.subject.id === task.id);
     if (!request) {
       if (task.status === 'todo') task = await api(`/tasks/${task.id}/status`, 'POST', { status: 'in_progress', version: task.version }, memberToken);
       if (task.status === 'in_progress') await api(`/tasks/${task.id}/status`, 'POST', { status: 'in_review', version: task.version }, memberToken);
       for (let attempt = 0; attempt < 30 && !request; attempt++) {
         await new Promise(resolve => setTimeout(resolve, 200));
-        approvals = (await api(`/approvals/all?limit=100&projectId=${project.id}`)).items;
+        approvals = (await api(`/approvals/all?limit=100&scopeType=project&scopeId=${project.id}`)).items;
         request = approvals.find(x => x.subject.id === task.id);
       }
       if (!request) throw new Error(`Approval not created for ${task.key}`);
@@ -235,11 +235,13 @@ for (const project of projects.filter(x => /^DEMO[1-4]$/.test(x.key))) {
       sheet = await api(`/projects/${project.id}/timesheets/weeks/${week}`, 'GET', undefined, memberToken);
     }
     if (offset !== 1) continue;
+    const existingApprovals = (await api(`/approvals/all?limit=100&scopeType=project&scopeId=${project.id}`)).items;
+    if (existingApprovals.some(x => x.subject.id === sheet.id && ['changes_requested', 'withdrawn'].includes(x.status))) continue;
     if (sheet.status === 'draft') sheet = await api(`/projects/${project.id}/timesheets/${week}/submit`, 'POST', { includeApproved: false });
     if (sheet.status !== 'submitted' || projectNumber === 1 || projectNumber === 4) continue;
     let request;
     for (let attempt = 0; attempt < 30 && !request; attempt++) {
-      const approvals = (await api(`/approvals/all?limit=100&projectId=${project.id}`)).items;
+      const approvals = (await api(`/approvals/all?limit=100&scopeType=project&scopeId=${project.id}`)).items;
       request = approvals.find(x => x.subject.type === 'timesheet' && x.subject.id === sheet.id && x.status === 'pending');
       if (!request) await new Promise(resolve => setTimeout(resolve, 200));
     }
@@ -258,11 +260,11 @@ for (const project of projects.filter(x => /^DEMO[5-9]$/.test(x.key))) {
   task = await api(`/tasks/${task.id}`);
   if (task.status === 'todo') task = await api(`/tasks/${task.id}/status`, 'POST', { status: 'in_progress', version: task.version }, demoTokens.get(assignee.userId));
   if (task.status === 'in_progress') await api(`/tasks/${task.id}/status`, 'POST', { status: 'in_review', version: task.version }, demoTokens.get(assignee.userId));
-  let requests = (await api(`/approvals/all?limit=100&projectId=${project.id}`)).items;
+  let requests = (await api(`/approvals/all?limit=100&scopeType=project&scopeId=${project.id}`)).items;
   let approval = requests.find(x => x.subject.id === task.id);
   for (let attempt = 0; attempt < 30 && !approval; attempt++) {
     await new Promise(resolve => setTimeout(resolve, 200));
-    requests = (await api(`/approvals/all?limit=100&projectId=${project.id}`)).items;
+    requests = (await api(`/approvals/all?limit=100&scopeType=project&scopeId=${project.id}`)).items;
     approval = requests.find(x => x.subject.id === task.id);
   }
   if (!approval) throw new Error(`Task approval not created for ${project.key}`);
@@ -274,18 +276,34 @@ for (const project of projects.filter(x => /^DEMO[5-9]$/.test(x.key))) {
     if (readiness.ready || current.status !== 'active') break;
     await new Promise(resolve => setTimeout(resolve, 200));
   }
-  requests = (await api(`/approvals/all?limit=100&projectId=${project.id}`)).items;
+  requests = (await api(`/approvals/all?limit=100&scopeType=project&scopeId=${project.id}`)).items;
   let projectApproval = requests.find(x => x.subject.type === 'project');
   if (!projectApproval && current.status === 'active') {
     await api(`/projects/${project.id}/submit`, 'POST', {});
     for (let attempt = 0; attempt < 30 && !projectApproval; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 200));
-      requests = (await api(`/approvals/all?limit=100&projectId=${project.id}`)).items;
+      requests = (await api(`/approvals/all?limit=100&scopeType=project&scopeId=${project.id}`)).items;
       projectApproval = requests.find(x => x.subject.type === 'project');
     }
   }
   if (!projectApproval) throw new Error(`Project approval not created for ${project.key}`);
   if (projectApproval.status === 'pending' && n >= 8) await api(`/approvals/${projectApproval.id}/${n === 8 ? 'approve' : 'reject'}`, 'POST', { note: n === 8 ? '[Demo] Phê duyệt nghiệm thu.' : '[Demo] Cần bổ sung hồ sơ.' }, demoTokens.get(demoUsers.find(x => x.username === 'uxdemo1').userId));
+}
+// Terminal v2 examples remain attached to their original subject on repeated runs.
+for (const [key, subjectType, action] of [
+  ['DEMO1', 'task', 'request-changes'], ['DEMO2', 'task', 'withdraw'],
+  ['DEMO4', 'timesheet', 'request-changes'], ['DEMO1', 'timesheet', 'withdraw'],
+  ['DEMO5', 'project', 'request-changes'], ['DEMO6', 'project', 'withdraw'],
+]) {
+  const project = projects.find(x => x.key === key);
+  const approvals = (await api(`/approvals/all?limit=100&scopeType=project&scopeId=${project.id}`)).items;
+  const desired = action === 'withdraw' ? 'withdrawn' : 'changes_requested';
+  if (approvals.some(x => x.subject.type === subjectType && x.status === desired)) continue;
+  const request = approvals.find(x => x.subject.type === subjectType && x.status === 'pending');
+  if (!request) throw new Error(`Pending ${subjectType} approval missing for ${key}`);
+  const requesterToken = request.requestedBy.id === me.userId ? token : demoTokens.get(request.requestedBy.id);
+  if (!requesterToken) throw new Error(`Unknown demo requester for ${request.id}`);
+  await api(`/approvals/${request.id}/${action}`, 'POST', action === 'withdraw' ? {} : { note: '[Demo] Vui lòng cập nhật nội dung.' }, action === 'withdraw' ? requesterToken : demoTokens.get(demoUsers.find(x => x.username === 'uxdemo1').userId));
 }
 const archived = projects.find(x => x.key === 'DEMO10');
 if ((await api(`/projects/${archived.id}`)).status === 'active') await api(`/projects/${archived.id}/archive`, 'POST', {});

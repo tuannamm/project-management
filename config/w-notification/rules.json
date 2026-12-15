@@ -1,22 +1,20 @@
 [
   {
     "event": "approval_request.created",
-    "version": 1,
-    "when": [
-      {
-        "field": "data.subject.type",
-        "notEquals": "project"
-      }
-    ],
+    "version": 2,
     "recipients": [
       {
-        "fromField": "data.approvers"
+        "fromField": "data.step.approverIds"
       },
       {
         "permission": "approvals:decide",
         "when": [
           {
-            "field": "data.approvers",
+            "field": "data.step.approverPermission",
+            "equals": "approvals:decide"
+          },
+          {
+            "field": "data.step.approverIds",
             "isEmpty": true
           }
         ]
@@ -30,30 +28,61 @@
     "link": {
       "type": "approval",
       "id": "data.requestId"
-    }
-  },
-  {
-    "event": "approval_request.approved",
-    "version": 1,
+    },
     "when": [
       {
-        "field": "data.auto",
-        "notEquals": true
+        "field": "data.status",
+        "equals": "pending"
       },
       {
         "field": "data.subject.type",
         "notEquals": "project"
       }
-    ],
+    ]
+  },
+  {
+    "event": "approval_request.step_advanced",
+    "version": 1,
     "recipients": [
       {
-        "fromField": "data.requestedBy.id",
+        "fromField": "data.step.approverIds"
+      },
+      {
+        "permission": "approvals:decide",
         "when": [
           {
-            "field": "data.requestedBy.type",
-            "equals": "user"
+            "field": "data.step.approverPermission",
+            "equals": "approvals:decide"
+          },
+          {
+            "field": "data.step.approverIds",
+            "isEmpty": true
           }
         ]
+      }
+    ],
+    "excludeActor": true,
+    "template": "approval.pending",
+    "params": {
+      "subjectLabel": "data.subject.label"
+    },
+    "link": {
+      "type": "approval",
+      "id": "data.requestId"
+    },
+    "when": [
+      {
+        "field": "data.subject.type",
+        "notEquals": "project"
+      }
+    ]
+  },
+  {
+    "event": "approval_request.approved",
+    "version": 2,
+    "recipients": [
+      {
+        "fromField": "data.requesterId"
       }
     ],
     "excludeActor": true,
@@ -64,26 +93,24 @@
     "link": {
       "type": "approval",
       "id": "data.requestId"
-    }
-  },
-  {
-    "event": "approval_request.rejected",
-    "version": 1,
+    },
     "when": [
       {
         "field": "data.subject.type",
         "notEquals": "project"
+      },
+      {
+        "field": "data.auto",
+        "notEquals": true
       }
-    ],
+    ]
+  },
+  {
+    "event": "approval_request.rejected",
+    "version": 2,
     "recipients": [
       {
-        "fromField": "data.requestedBy.id",
-        "when": [
-          {
-            "field": "data.requestedBy.type",
-            "equals": "user"
-          }
-        ]
+        "fromField": "data.requesterId"
       }
     ],
     "excludeActor": true,
@@ -91,6 +118,111 @@
     "params": {
       "subjectLabel": "data.subject.label",
       "note": "data.note"
+    },
+    "link": {
+      "type": "approval",
+      "id": "data.requestId"
+    },
+    "when": [
+      {
+        "field": "data.subject.type",
+        "notEquals": "project"
+      }
+    ]
+  },
+  {
+    "event": "approval_request.changes_requested",
+    "version": 1,
+    "recipients": [
+      {
+        "fromField": "data.requesterId"
+      }
+    ],
+    "excludeActor": true,
+    "template": "approval.changes_requested",
+    "params": {
+      "subjectLabel": "data.subject.label",
+      "note": "data.note"
+    },
+    "link": {
+      "type": "approval",
+      "id": "data.requestId"
+    }
+  },
+  {
+    "event": "approval_request.withdrawn",
+    "version": 1,
+    "recipients": [
+      {
+        "fromField": "data.approverIds"
+      },
+      {
+        "permission": "approvals:decide",
+        "when": [
+          {
+            "field": "data.approverPermission",
+            "equals": "approvals:decide"
+          },
+          {
+            "field": "data.approverIds",
+            "isEmpty": true
+          }
+        ]
+      }
+    ],
+    "excludeActor": true,
+    "template": "approval.withdrawn",
+    "params": {
+      "subjectLabel": "data.subject.label"
+    },
+    "link": {
+      "type": "approval",
+      "id": "data.requestId"
+    }
+  },
+  {
+    "event": "approval_request.reminder_due",
+    "version": 1,
+    "recipients": [
+      {
+        "fromField": "data.step.approverIds"
+      },
+      {
+        "permission": "approvals:decide",
+        "when": [
+          {
+            "field": "data.step.approverPermission",
+            "equals": "approvals:decide"
+          },
+          {
+            "field": "data.step.approverIds",
+            "isEmpty": true
+          }
+        ]
+      }
+    ],
+    "excludeActor": true,
+    "template": "approval.reminder_due",
+    "params": {
+      "subjectLabel": "data.subject.label"
+    },
+    "link": {
+      "type": "approval",
+      "id": "data.requestId"
+    }
+  },
+  {
+    "event": "approval_request.escalated",
+    "version": 1,
+    "recipients": [
+      {
+        "fromField": "data.addedApproverIds"
+      }
+    ],
+    "excludeActor": true,
+    "template": "approval.escalated",
+    "params": {
+      "subjectLabel": "data.subject.label"
     },
     "link": {
       "type": "approval",

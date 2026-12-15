@@ -129,7 +129,7 @@ describe('scheduled due-date reminders', () => {
       expect(await reminders.countDocuments({ taskId: tasks[7].id })).toBe(1);
       rabbit = await amqp.connect(mockResourceEnv.RABBITMQ_URI);
       const channel = await rabbit.createConfirmChannel();
-      const original = await db.collection('event_outbox').findOne({ source: 'w-job-scheduler', kind: 'command' });
+      const original = await until(() => db.collection('event_outbox').findOne({ source: 'w-job-scheduler', kind: 'command', 'envelope.pattern': 'task.scan_due_soon', 'envelope.target': 'w-resource-management', destination: mockResourceEnv.RABBITMQ_QUEUE }), 'scheduled due-reminder command');
       expect(original?.envelope.target).toBe('w-resource-management');
       expect(original?.destination).toBe(mockResourceEnv.RABBITMQ_QUEUE);
       const publish = async (envelope: any) => {

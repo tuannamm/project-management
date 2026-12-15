@@ -1,0 +1,64 @@
+{
+  "sources": {
+    "w-resource-management": ["task", "timesheet", "project"]
+  },
+  "permissions": {
+    "decide": "approvals:decide",
+    "readAll": "approvals:read-all"
+  },
+  "policies": {
+    "task": {
+      "autoApprove": "requesterQualifies",
+      "allowWithdraw": true,
+      "allowRequestChanges": true,
+      "steps": [
+        {
+          "key": "review",
+          "approvers": {
+            "fromParticipant": "projectManager",
+            "orPermission": "approvals:decide"
+          },
+          "quorum": {
+            "type": "any"
+          }
+        }
+      ]
+    },
+    "timesheet": {
+      "autoApprove": "requesterQualifies",
+      "allowWithdraw": true,
+      "allowRequestChanges": true,
+      "steps": [
+        {
+          "key": "review",
+          "approvers": {
+            "fromPermission": "approvals:decide"
+          },
+          "quorum": {
+            "type": "any"
+          }
+        }
+      ]
+    },
+    "project": {
+      "autoApprove": "requesterQualifies",
+      "allowWithdraw": true,
+      "allowRequestChanges": true,
+      "steps": [
+        {
+          "key": "review",
+          "approvers": {
+            "fromPermission": "approvals:decide"
+          },
+          "quorum": {
+            "type": "any"
+          }
+        }
+      ]
+    }
+  },
+  "activityScope": {
+    "fromScopeType": "project",
+    "field": "projectId"
+  }
+}

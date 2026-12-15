@@ -79,6 +79,22 @@
     "task.comment_added": {
       "title": "Bình luận mới",
       "body": "Bình luận mới trong công việc \"{{taskTitle}}\" thuộc dự án {{projectName}}: {{excerpt}}"
+    },
+    "approval.changes_requested": {
+      "title": "Yêu cầu chỉnh sửa",
+      "body": "Yêu cầu chỉnh sửa {{subjectLabel}}: {{note}}"
+    },
+    "approval.withdrawn": {
+      "title": "Yêu cầu duyệt đã rút",
+      "body": "Yêu cầu duyệt {{subjectLabel}} đã được rút"
+    },
+    "approval.reminder_due": {
+      "title": "Nhắc duyệt",
+      "body": "Yêu cầu duyệt {{subjectLabel}} sắp đến hạn"
+    },
+    "approval.escalated": {
+      "title": "Yêu cầu duyệt được chuyển cấp",
+      "body": "Bạn được thêm làm người duyệt {{subjectLabel}}"
     }
   },
   "en": {
@@ -176,6 +192,22 @@
     "task.comment_added": {
       "title": "New task comment",
       "body": "New comment on \"{{taskTitle}}\" in {{projectName}}: {{excerpt}}"
+    },
+    "approval.changes_requested": {
+      "title": "Changes requested",
+      "body": "Changes were requested for {{subjectLabel}}: {{note}}"
+    },
+    "approval.withdrawn": {
+      "title": "Approval withdrawn",
+      "body": "The approval request for {{subjectLabel}} was withdrawn"
+    },
+    "approval.reminder_due": {
+      "title": "Approval reminder",
+      "body": "Approval is due for {{subjectLabel}}"
+    },
+    "approval.escalated": {
+      "title": "Approval escalated",
+      "body": "You were added as an approver for {{subjectLabel}}"
     }
   }
 }

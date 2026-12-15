@@ -75,6 +75,10 @@
           }
         }
       }
+    },
+    "task.comment_added": {
+      "title": "Bình luận mới",
+      "body": "Bình luận mới trong công việc \"{{taskTitle}}\" thuộc dự án {{projectName}}: {{excerpt}}"
     }
   },
   "en": {
@@ -168,6 +172,10 @@
           }
         }
       }
+    },
+    "task.comment_added": {
+      "title": "New task comment",
+      "body": "New comment on \"{{taskTitle}}\" in {{projectName}}: {{excerpt}}"
     }
   }
 }

@@ -285,5 +285,25 @@
       "type": "export",
       "id": "data.exportId"
     }
+  },
+  {
+    "event": "task.comment_added",
+    "version": 1,
+    "recipients": [
+      {
+        "fromField": "data.recipientIds"
+      }
+    ],
+    "excludeActor": true,
+    "template": "task.comment_added",
+    "params": {
+      "taskTitle": "data.taskTitle",
+      "projectName": "data.projectName",
+      "excerpt": "data.excerpt"
+    },
+    "link": {
+      "type": "task",
+      "id": "data.taskId"
+    }
   }
 ]

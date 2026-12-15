@@ -39,12 +39,12 @@ describe('project sample notification config', () => {
   const rules = parseRules(readJson(RULES_PATH), templates);
 
   it('parses the real rules.json and templates.json without errors', () => {
-    expect(templates.size).toBe(12);
-    expect(parseTemplates(localized.en).size).toBe(12);
+    expect(templates.size).toBe(13);
+    expect(parseTemplates(localized.en).size).toBe(13);
     expect(
       parseRules(readJson(RULES_PATH), parseTemplates(localized.en)),
-    ).toHaveLength(12);
-    expect(rules).toHaveLength(12);
+    ).toHaveLength(13);
+    expect(rules).toHaveLength(13);
     expect(rules.map((rule) => rule.event).sort()).toEqual([
       'approval_request.approved',
       'approval_request.created',
@@ -57,6 +57,7 @@ describe('project sample notification config', () => {
       'project.review_rejected',
       'project.submitted',
       'task.assigned',
+      'task.comment_added',
       'task.due_soon',
     ]);
   });
@@ -119,6 +120,16 @@ describe('project sample notification config', () => {
 
   describe('sample event envelopes', () => {
     const SAMPLE_CASES: readonly SampleCase[] = [
+      {
+        event: 'task.comment_added',
+        envelope: {
+          type: 'task', action: 'comment_added', version: 1,
+          actor: { type: 'user', id: 'comment-author' },
+          data: { taskId: 'task-comment', taskTitle: 'Task', projectName: 'Project', excerpt: 'Comment', recipientIds: ['assignee', 'creator', 'assignee', 'comment-author'] },
+        },
+        expectedUserIds: ['assignee', 'creator', 'assignee', 'comment-author'],
+        expectedPermissions: [],
+      },
       {
         event: 'approval_request.created',
         envelope: {

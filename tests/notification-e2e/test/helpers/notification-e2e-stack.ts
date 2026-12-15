@@ -39,6 +39,7 @@ export const PLAN_ROUTING_KEYS = [
   'approval_request.approved',
   'approval_request.rejected',
   'task.assigned',
+  'task.comment_added',
   'task.due_soon',
   'project.member_added',
   'project.manager_changed',

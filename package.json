@@ -48,6 +48,7 @@
     "apps/w-authorization",
     "apps/w-identity",
     "apps/w-manage-approval",
+    "apps/w-manage-workflow",
     "apps/w-notification",
     "apps/w-resource-management",
     "libs/*",

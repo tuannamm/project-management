@@ -95,6 +95,18 @@
     "approval.escalated": {
       "title": "Yêu cầu duyệt được chuyển cấp",
       "body": "Bạn được thêm làm người duyệt {{subjectLabel}}"
+    },
+    "workflow.completed": {
+      "title": "Hoàn tất nghỉ việc",
+      "body": "Đã hoàn tất quy trình nghỉ việc cho {{subjectLabel}}"
+    },
+    "workflow.compensated": {
+      "title": "Đã hoàn tác nghỉ việc",
+      "body": "Đã hoàn tác quy trình nghỉ việc của {{userName}}. Có {{withdrawnCount}} yêu cầu vẫn bị rút."
+    },
+    "workflow.compensation_incomplete": {
+      "title": "Chưa hoàn tác hết quy trình nghỉ việc",
+      "body": "Không thể hoàn tác toàn bộ quy trình nghỉ việc của {{userName}}: {{unrevertedCount}} mục cần xử lý thủ công. Có {{withdrawnCount}} yêu cầu vẫn bị rút."
     }
   },
   "en": {
@@ -208,6 +220,18 @@
     "approval.escalated": {
       "title": "Approval escalated",
       "body": "You were added as an approver for {{subjectLabel}}"
+    },
+    "workflow.completed": {
+      "title": "Offboarding completed",
+      "body": "Offboarding completed for {{subjectLabel}}"
+    },
+    "workflow.compensated": {
+      "title": "Offboarding reversed",
+      "body": "Offboarding of {{userName}} was reversed. {{withdrawnCount}} request(s) remain withdrawn."
+    },
+    "workflow.compensation_incomplete": {
+      "title": "Offboarding partially reversed",
+      "body": "Offboarding of {{userName}} could not be fully reversed: {{unrevertedCount}} item(s) need manual handling. {{withdrawnCount}} request(s) remain withdrawn."
     }
   }
 }

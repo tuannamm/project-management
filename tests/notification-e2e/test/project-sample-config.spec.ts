@@ -39,12 +39,12 @@ describe('project sample notification config', () => {
   const rules = parseRules(readJson(RULES_PATH), templates);
 
   it('parses the real rules.json and templates.json without errors', () => {
-    expect(templates.size).toBe(17);
-    expect(parseTemplates(localized.en).size).toBe(17);
+    expect(templates.size).toBe(20);
+    expect(parseTemplates(localized.en).size).toBe(20);
     expect(
       parseRules(readJson(RULES_PATH), parseTemplates(localized.en)),
-    ).toHaveLength(18);
-    expect(rules).toHaveLength(18);
+    ).toHaveLength(21);
+    expect(rules).toHaveLength(21);
     expect(rules.map((rule) => rule.event).sort()).toEqual([
       'approval_request.approved',
       'approval_request.changes_requested',
@@ -64,8 +64,48 @@ describe('project sample notification config', () => {
       'task.assigned',
       'task.comment_added',
       'task.due_soon',
+      'workflow.compensated',
+      'workflow.compensation_incomplete',
+      'workflow.completed',
     ]);
   });
+
+  it.each(['compensated', 'compensation_incomplete'])(
+    'renders workflow %s counts for the starting admin in both locales',
+    (action) => {
+      const envelope: RuleEvaluationEnvelope = {
+        type: 'workflow',
+        action,
+        version: 1,
+        actor: { type: 'user', id: 'admin-1' },
+        data: {
+          instanceId: 'workflow-1',
+          startedBy: 'admin-1',
+          subject: { type: 'user', id: 'user-1', label: 'Mai' },
+          unrevertedCount: 2,
+          withdrawnCount: 3,
+        },
+      };
+      for (const locale of ['en', 'vi']) {
+        const localeTemplates = parseTemplates(localized[locale]);
+        const localeRules = parseRules(readJson(RULES_PATH), localeTemplates);
+        const [rule] = matchRules(localeRules, envelope);
+        expect(rule).toBeDefined();
+        const plan = extractRuleExecutionPlan(rule, envelope);
+        expect(plan.explicitUserIds).toEqual(['admin-1']);
+        expect(plan.link).toEqual({ type: 'workflow', id: 'workflow-1' });
+        const rendered = renderTemplate(
+          localeTemplates,
+          rule.template,
+          plan.params,
+        );
+        expect(rendered.body).toContain('Mai');
+        expect(rendered.body).toContain('3');
+        if (action === 'compensation_incomplete')
+          expect(rendered.body).toContain('2');
+      }
+    },
+  );
 
   it('every rule references an existing template and maps required template parameters', () => {
     const extraUiParams: Readonly<Record<string, readonly string[]>> = {
@@ -128,9 +168,17 @@ describe('project sample notification config', () => {
       {
         event: 'task.comment_added',
         envelope: {
-          type: 'task', action: 'comment_added', version: 1,
+          type: 'task',
+          action: 'comment_added',
+          version: 1,
           actor: { type: 'user', id: 'comment-author' },
-          data: { taskId: 'task-comment', taskTitle: 'Task', projectName: 'Project', excerpt: 'Comment', recipientIds: ['assignee', 'creator', 'assignee', 'comment-author'] },
+          data: {
+            taskId: 'task-comment',
+            taskTitle: 'Task',
+            projectName: 'Project',
+            excerpt: 'Comment',
+            recipientIds: ['assignee', 'creator', 'assignee', 'comment-author'],
+          },
         },
         expectedUserIds: ['assignee', 'creator', 'assignee', 'comment-author'],
         expectedPermissions: [],
@@ -144,7 +192,10 @@ describe('project sample notification config', () => {
           actor: { type: 'user', id: 'u-requester-1' },
           data: {
             status: 'pending',
-            step: { approverIds: ['u-approver-1', 'u-approver-2'], approverPermission: 'approvals:decide' },
+            step: {
+              approverIds: ['u-approver-1', 'u-approver-2'],
+              approverPermission: 'approvals:decide',
+            },
             subject: { label: 'Ngân sách quý 3' },
             requestId: 'req-101',
           },
@@ -381,43 +432,118 @@ describe('project sample notification config', () => {
   });
 
   it.each([
-    ['step_advanced', { step: { approverIds: ['pm'], approverPermission: 'approvals:decide' } }, ['pm'], []],
-    ['reminder_due', { step: { approverIds: [], approverPermission: 'approvals:decide' } }, [], ['approvals:decide']],
-    ['withdrawn', { approverIds: [], approverPermission: 'approvals:decide' }, [], ['approvals:decide']],
-    ['withdrawn', { approverIds: ['pm'], approverPermission: 'approvals:decide' }, ['pm'], []],
+    [
+      'step_advanced',
+      { step: { approverIds: ['pm'], approverPermission: 'approvals:decide' } },
+      ['pm'],
+      [],
+    ],
+    [
+      'reminder_due',
+      { step: { approverIds: [], approverPermission: 'approvals:decide' } },
+      [],
+      ['approvals:decide'],
+    ],
+    [
+      'withdrawn',
+      { approverIds: [], approverPermission: 'approvals:decide' },
+      [],
+      ['approvals:decide'],
+    ],
+    [
+      'withdrawn',
+      { approverIds: ['pm'], approverPermission: 'approvals:decide' },
+      ['pm'],
+      [],
+    ],
     ['escalated', { addedApproverIds: ['manager'] }, ['manager'], []],
-    ['changes_requested', { requesterId: 'requester', note: 'Please revise' }, ['requester'], []],
-  ])('routes approval %s to the event recipients', (action, data, users, permissions) => {
-    const envelope = { type: 'approval_request', action, version: 1, actor: { type: 'user', id: 'actor' }, data: { ...data, subject: { label: 'Task' }, requestId: 'request' } } as RuleEvaluationEnvelope;
-    const [rule] = matchRules(rules, envelope);
-    const plan = extractRuleExecutionPlan(rule, envelope);
-    expect(plan.explicitUserIds).toEqual(users);
-    expect(plan.permissions).toEqual(permissions);
-  });
+    [
+      'changes_requested',
+      { requesterId: 'requester', note: 'Please revise' },
+      ['requester'],
+      [],
+    ],
+  ])(
+    'routes approval %s to the event recipients',
+    (action, data, users, permissions) => {
+      const envelope = {
+        type: 'approval_request',
+        action,
+        version: 1,
+        actor: { type: 'user', id: 'actor' },
+        data: { ...data, subject: { label: 'Task' }, requestId: 'request' },
+      } as RuleEvaluationEnvelope;
+      const [rule] = matchRules(rules, envelope);
+      const plan = extractRuleExecutionPlan(rule, envelope);
+      expect(plan.explicitUserIds).toEqual(users);
+      expect(plan.permissions).toEqual(permissions);
+    },
+  );
 
   it.each([
-    ['created', 2], ['step_advanced', 1], ['approved', 2], ['rejected', 2],
-  ])('excludes project approval %s while retaining task and timesheet notifications', (action, version) => {
-    for (const subjectType of ['project', 'task', 'timesheet']) {
-      const envelope = {
-        type: 'approval_request', action, version,
-        actor: { type: 'user', id: 'actor' },
-        data: { subject: { type: subjectType, label: 'Subject' }, status: 'pending', auto: false,
-          step: { approverIds: ['approver'] }, requesterId: 'requester', requestId: 'request', note: 'Reason' },
-      } as RuleEvaluationEnvelope;
-      expect(matchRules(rules, envelope)).toHaveLength(subjectType === 'project' ? 0 : 1);
-    }
-  });
+    ['created', 2],
+    ['step_advanced', 1],
+    ['approved', 2],
+    ['rejected', 2],
+  ])(
+    'excludes project approval %s while retaining task and timesheet notifications',
+    (action, version) => {
+      for (const subjectType of ['project', 'task', 'timesheet']) {
+        const envelope = {
+          type: 'approval_request',
+          action,
+          version,
+          actor: { type: 'user', id: 'actor' },
+          data: {
+            subject: { type: subjectType, label: 'Subject' },
+            status: 'pending',
+            auto: false,
+            step: { approverIds: ['approver'] },
+            requesterId: 'requester',
+            requestId: 'request',
+            note: 'Reason',
+          },
+        } as RuleEvaluationEnvelope;
+        expect(matchRules(rules, envelope)).toHaveLength(
+          subjectType === 'project' ? 0 : 1,
+        );
+      }
+    },
+  );
 
-  it.each(['changes_requested', 'withdrawn'])('retains %s notifications for projects', (action) => {
-    const envelope = { type: 'approval_request', action, version: 1, actor: { type: 'user', id: 'actor' },
-      data: { subject: { type: 'project', label: 'Project' }, requesterId: 'requester', approverIds: ['approver'], requestId: 'request', note: 'Reason' } } as RuleEvaluationEnvelope;
-    expect(matchRules(rules, envelope)).toHaveLength(1);
-  });
+  it.each(['changes_requested', 'withdrawn'])(
+    'retains %s notifications for projects',
+    (action) => {
+      const envelope = {
+        type: 'approval_request',
+        action,
+        version: 1,
+        actor: { type: 'user', id: 'actor' },
+        data: {
+          subject: { type: 'project', label: 'Project' },
+          requesterId: 'requester',
+          approverIds: ['approver'],
+          requestId: 'request',
+          note: 'Reason',
+        },
+      } as RuleEvaluationEnvelope;
+      expect(matchRules(rules, envelope)).toHaveLength(1);
+    },
+  );
 
   it('does not notify for auto-approved requests', () => {
-    const envelope = { type: 'approval_request', action: 'approved', version: 2, actor: { type: 'user', id: 'actor' },
-      data: { subject: { type: 'task', label: 'Task' }, requesterId: 'requester', auto: true, requestId: 'request' } } as RuleEvaluationEnvelope;
+    const envelope = {
+      type: 'approval_request',
+      action: 'approved',
+      version: 2,
+      actor: { type: 'user', id: 'actor' },
+      data: {
+        subject: { type: 'task', label: 'Task' },
+        requesterId: 'requester',
+        auto: true,
+        requestId: 'request',
+      },
+    } as RuleEvaluationEnvelope;
     expect(matchRules(rules, envelope)).toHaveLength(0);
   });
 
@@ -447,11 +573,19 @@ describe('project sample notification config', () => {
     expect(plan.explicitUserIds).toEqual(['u-manager-1']);
     expect(plan.link).toEqual({ type: 'task', id: 'task-12' });
 
-    expect(renderTemplate(templates, rule.template, plan.params, envelope, 'vi')).toEqual({
+    expect(
+      renderTemplate(templates, rule.template, plan.params, envelope, 'vi'),
+    ).toEqual({
       title: 'Task sắp đến hạn',
       body: 'PRJ-12 “Hoàn thiện API” còn 2 ngày đến hạn (15/12)',
     });
-    const enTwoDays = renderTemplate(enTemplates, rule.template, plan.params, envelope, 'en');
+    const enTwoDays = renderTemplate(
+      enTemplates,
+      rule.template,
+      plan.params,
+      envelope,
+      'en',
+    );
     expect(enTwoDays).toEqual({
       title: 'Task due soon',
       body: 'PRJ-12 “Hoàn thiện API” is due in 2 days (Dec 15)',
@@ -473,11 +607,17 @@ describe('project sample notification config', () => {
       envelope,
       'en',
     );
-    expect(enOneDay.body).toBe('PRJ-12 “Hoàn thiện API” is due in 1 day (Dec 15)');
+    expect(enOneDay.body).toBe(
+      'PRJ-12 “Hoàn thiện API” is due in 1 day (Dec 15)',
+    );
 
     const samePersonEnvelope: RuleEvaluationEnvelope = {
       ...envelope,
-      data: { ...envelope.data, assigneeId: 'u-manager-1', managerId: 'u-manager-1' },
+      data: {
+        ...envelope.data,
+        assigneeId: 'u-manager-1',
+        managerId: 'u-manager-1',
+      },
     };
     const samePlan = extractRuleExecutionPlan(rule, samePersonEnvelope);
     const expanded = await new RecipientExpander().expand({
@@ -491,6 +631,9 @@ describe('project sample notification config', () => {
 
   it('excludes human actors on user-triggered rules and keeps system due-soon and export requester recipients', async () => {
     const SELF_OR_SYSTEM_EVENTS = new Set([
+      'workflow.completed',
+      'workflow.compensated',
+      'workflow.compensation_incomplete',
       'task.due_soon',
       'export.completed',
       'export.failed',
@@ -569,7 +712,10 @@ describe('project sample notification config', () => {
     };
     const [exportRule] = matchRules(rules, exportCompletedEnvelope);
     expect(exportRule).toBeDefined();
-    const exportPlan = extractRuleExecutionPlan(exportRule, exportCompletedEnvelope);
+    const exportPlan = extractRuleExecutionPlan(
+      exportRule,
+      exportCompletedEnvelope,
+    );
     const exportRecipients = await new RecipientExpander().expand({
       explicitUserIds: exportPlan.explicitUserIds,
       permissions: exportPlan.permissions,
@@ -598,7 +744,10 @@ describe('project sample notification config', () => {
     };
     const [completedRule] = matchRules(rules, completedEnvelope);
     expect(completedRule).toBeDefined();
-    const completedPlan = extractRuleExecutionPlan(completedRule, completedEnvelope);
+    const completedPlan = extractRuleExecutionPlan(
+      completedRule,
+      completedEnvelope,
+    );
     expect(completedPlan.link).toEqual({ type: 'export', id: 'dx-export-1' });
     expect(completedPlan.params).toEqual({
       exportId: 'dx-export-1',
@@ -608,7 +757,13 @@ describe('project sample notification config', () => {
       fileName: 'dx-project-tasks-20261214-1200.xlsx',
     });
     expect(
-      renderTemplate(templates, completedRule.template, completedPlan.params, completedEnvelope, 'vi'),
+      renderTemplate(
+        templates,
+        completedRule.template,
+        completedPlan.params,
+        completedEnvelope,
+        'vi',
+      ),
     ).toEqual({
       title: 'Xuất dữ liệu hoàn tất',
       body: 'Tệp dx-project-tasks-20261214-1200.xlsx (1 dòng) đã sẵn sàng để tải xuống',
@@ -634,7 +789,9 @@ describe('project sample notification config', () => {
         completedEnvelope,
         'en',
       ).body,
-    ).toBe('File dx-project-tasks-20261214-1200.xlsx (5 rows) is ready to download');
+    ).toBe(
+      'File dx-project-tasks-20261214-1200.xlsx (5 rows) is ready to download',
+    );
 
     for (const errorCode of [
       'FORBIDDEN',

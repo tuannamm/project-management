@@ -49,3 +49,7 @@
 [submodule "apps/w-data-export"]
 	path = apps/w-data-export
 	url = https://github.com/tuannamm/w-data-export.git
+[submodule "apps/w-manage-workflow"]
+	path = apps/w-manage-workflow
+	url = https://github.com/tuannamm/w-manage-workflow.git
+	branch = main

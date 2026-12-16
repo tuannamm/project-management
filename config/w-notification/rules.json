@@ -437,5 +437,65 @@
       "type": "task",
       "id": "data.taskId"
     }
+  },
+  {
+    "event": "workflow.completed",
+    "version": 1,
+    "recipients": [
+      {
+        "fromField": "data.startedBy"
+      },
+      {
+        "fromField": "data.newManagerIds"
+      }
+    ],
+    "excludeActor": false,
+    "template": "workflow.completed",
+    "params": {
+      "subjectLabel": "data.subject.label"
+    },
+    "link": {
+      "type": "workflow",
+      "id": "data.instanceId"
+    }
+  },
+  {
+    "event": "workflow.compensated",
+    "version": 1,
+    "recipients": [
+      {
+        "fromField": "data.startedBy"
+      }
+    ],
+    "excludeActor": false,
+    "template": "workflow.compensated",
+    "params": {
+      "userName": "data.subject.label",
+      "withdrawnCount": "data.withdrawnCount"
+    },
+    "link": {
+      "type": "workflow",
+      "id": "data.instanceId"
+    }
+  },
+  {
+    "event": "workflow.compensation_incomplete",
+    "version": 1,
+    "recipients": [
+      {
+        "fromField": "data.startedBy"
+      }
+    ],
+    "excludeActor": false,
+    "template": "workflow.compensation_incomplete",
+    "params": {
+      "userName": "data.subject.label",
+      "unrevertedCount": "data.unrevertedCount",
+      "withdrawnCount": "data.withdrawnCount"
+    },
+    "link": {
+      "type": "workflow",
+      "id": "data.instanceId"
+    }
   }
 ]

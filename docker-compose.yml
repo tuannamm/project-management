@@ -409,6 +409,25 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  w-manage-workflow:
+    <<: *service
+    image: pm/w-manage-workflow
+    build: { <<: *build, args: { APP: w-manage-workflow } }
+    env_file: docker/env/w-manage-workflow.env
+    ports:
+      - '4016:4016'
+      - '9016:9016'
+    healthcheck:
+      <<: *health
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9016/health/ready']
+    depends_on:
+      service-discovery:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
   w-notification:
     <<: *service
     image: pm/w-notification
@@ -595,6 +614,8 @@ services:
       w-resource-management:
         condition: service_healthy
       w-manage-approval:
+        condition: service_healthy
+      w-manage-workflow:
         condition: service_healthy
       w-notification:
         condition: service_healthy

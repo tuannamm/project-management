@@ -291,7 +291,26 @@ test('gateway authorization cache invalidation and Redis fallback', async () => 
     process.env.RABBITMQ_QUEUE = `${realm}-gateway`;
     process.env.RABBITMQ_DLX = `${realm}-gateway.dlx`;
     process.env.RABBITMQ_DLQ = `${realm}-gateway.dlq`;
-    http = await createGatewayApp(gateway);
+    const { AuthorizationEventsController } = gatewayRequire('./dist/authorization-events.controller.js');
+    const processedEvents = new Set<string>();
+    const originalHandlers = new Map<string, Function>();
+    for (const name of ['globalChanged', 'userChanged']) {
+      const original = AuthorizationEventsController.prototype[name];
+      originalHandlers.set(name, original);
+      const wrapped = async function (event) {
+        await original.call(this, event);
+        processedEvents.add(event.id);
+      };
+      for (const key of Reflect.getMetadataKeys(original))
+        Reflect.defineMetadata(key, Reflect.getMetadata(key, original), wrapped);
+      AuthorizationEventsController.prototype[name] = wrapped;
+    }
+    try {
+      http = await createGatewayApp(gateway);
+    } finally {
+      for (const [name, handler] of originalHandlers)
+        AuthorizationEventsController.prototype[name] = handler;
+    }
     await http.init();
     const originalSend = gateway.transport.send.bind(gateway.transport);
     let resolves = 0;
@@ -299,6 +318,17 @@ test('gateway authorization cache invalidation and Redis fallback', async () => 
       if (args[1] === 'authorization.access.resolve') resolves++;
       return originalSend(...args);
     };
+    async function waitForEvent(routingKey, data, description) {
+      const outbox = service.get(getConnectionToken()).db.collection('event_outbox');
+      const deadline = Date.now() + 10000;
+      let event;
+      while (Date.now() < deadline) {
+        event = await outbox.findOne({ routingKey, ...data });
+        if (event && processedEvents.has(event.envelope.id)) return;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      assert.fail(`Timed out waiting for ${description}: ${event?.envelope?.id ?? 'event not published'}`);
+    }
     const adminToken = await signIn('test-admin', 'Test-Only-Password!42');
     async function createUser(username) {
       const account = await request('POST', '/users', adminToken, {
@@ -320,6 +350,7 @@ test('gateway authorization cache invalidation and Redis fallback', async () => 
     await request('POST', '/roles', adminToken, {
       key: 'cache-test', name: 'Cache test', permissionKeys: ['users:read'],
     }, 201);
+    await waitForEvent('authorization.roles_changed', { 'envelope.data.roleKey': 'cache-test', 'envelope.data.change': 'created' }, 'role creation invalidation');
     const alice = await createUser('cache-alice');
     const bob = await createUser('cache-bob');
     for (const user of [alice, bob]) {
@@ -328,7 +359,9 @@ test('gateway authorization cache invalidation and Redis fallback', async () => 
     }
     // After the assignment events settle, use a fresh user to count cold and warm lookups.
     const carol = await createUser('cache-carol');
+    await waitForEvent('user.created', { 'envelope.data.userId': carol.id }, 'Carol user creation invalidation');
     await request('PUT', `/users/${carol.id}/role`, adminToken, { roleKey: 'cache-test' });
+    await waitForEvent('authorization.user_roles_changed', { 'envelope.data.userId': carol.id }, 'Carol role assignment invalidation');
     const cold = resolves;
     await request('GET', '/users', carol.token);
     assert.equal(resolves - cold, 1, 'The first request must resolve authorization over RPC');

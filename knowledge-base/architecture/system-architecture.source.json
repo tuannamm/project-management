@@ -1,0 +1,430 @@
+{
+ "schema_version": 1,
+ "diagram_type": "architecture",
+ "meta": {
+  "title": "Project Management — kiến trúc hệ thống",
+  "locale": "en",
+  "output": "knowledge-base/architecture/system-architecture.html",
+  "quality_profile": "showcase"
+ },
+ "layout": {
+  "mode": "grid",
+  "cols": 6,
+  "cellW": 176,
+  "cellH": 64,
+  "gapX": 34,
+  "gapY": 72,
+  "origin": [
+   40,
+   40
+  ]
+ },
+ "components": [
+  {
+   "id": "user",
+   "type": "external",
+   "label": "Người dùng",
+   "sublabel": "trình duyệt",
+   "row": 0,
+   "col": 0
+  },
+  {
+   "id": "ui",
+   "type": "frontend",
+   "label": "Web UI",
+   "sublabel": "u-project-management",
+   "row": 0,
+   "col": 1
+  },
+  {
+   "id": "keycloak",
+   "type": "security",
+   "label": "Keycloak",
+   "sublabel": "OIDC · realm pm",
+   "row": 0,
+   "col": 2
+  },
+  {
+   "id": "gateway",
+   "type": "backend",
+   "label": "api-gateway",
+   "sublabel": "JWT · rate limit",
+   "row": 1,
+   "col": 1
+  },
+  {
+   "id": "discovery",
+   "type": "backend",
+   "label": "service-discovery",
+   "sublabel": "registry instance",
+   "row": 1,
+   "col": 0
+  },
+  {
+   "id": "redis",
+   "type": "database",
+   "label": "Redis",
+   "sublabel": "rate limit · authz cache",
+   "row": 1,
+   "col": 2
+  },
+  {
+   "id": "identity",
+   "type": "backend",
+   "label": "w-identity",
+   "sublabel": "user · profile",
+   "row": 2,
+   "col": 0
+  },
+  {
+   "id": "authz",
+   "type": "backend",
+   "label": "w-authorization",
+   "sublabel": "RBAC",
+   "row": 2,
+   "col": 1
+  },
+  {
+   "id": "resource",
+   "type": "backend",
+   "label": "w-resource-mgmt",
+   "sublabel": "project · task · timesheet",
+   "row": 2,
+   "col": 2
+  },
+  {
+   "id": "approval",
+   "type": "backend",
+   "label": "w-manage-approval",
+   "sublabel": "approval engine",
+   "row": 2,
+   "col": 3
+  },
+  {
+   "id": "workflow",
+   "type": "backend",
+   "label": "w-manage-workflow",
+   "sublabel": "saga orchestrator",
+   "row": 2,
+   "col": 4
+  },
+  {
+   "id": "files",
+   "type": "backend",
+   "label": "w-file-management",
+   "sublabel": "đính kèm",
+   "row": 1,
+   "col": 5
+  },
+  {
+   "id": "export",
+   "type": "backend",
+   "label": "w-data-export",
+   "sublabel": "xuất dữ liệu",
+   "row": 1,
+   "col": 4
+  },
+  {
+   "id": "bus",
+   "type": "messagebus",
+   "label": "RabbitMQ",
+   "sublabel": "pm.events · queue · DLQ",
+   "row": 3,
+   "col": 3
+  },
+  {
+   "id": "notification",
+   "type": "backend",
+   "label": "w-notification",
+   "sublabel": "rule + template",
+   "row": 4,
+   "col": 2
+  },
+  {
+   "id": "activity",
+   "type": "backend",
+   "label": "w-activity-log",
+   "sublabel": "nhật ký hoạt động",
+   "row": 4,
+   "col": 3
+  },
+  {
+   "id": "dashboard",
+   "type": "backend",
+   "label": "w-dashboard",
+   "sublabel": "read model số liệu",
+   "row": 4,
+   "col": 4
+  },
+  {
+   "id": "dlq",
+   "type": "backend",
+   "label": "w-dlq-manager",
+   "sublabel": "xem · redrive",
+   "row": 4,
+   "col": 5
+  },
+  {
+   "id": "scheduler",
+   "type": "backend",
+   "label": "w-job-scheduler",
+   "sublabel": "cron → command",
+   "row": 3,
+   "col": 4
+  },
+  {
+   "id": "centrifugo",
+   "type": "cloud",
+   "label": "Centrifugo",
+   "sublabel": "realtime WebSocket",
+   "row": 0,
+   "col": 3
+  },
+  {
+   "id": "mongo",
+   "type": "database",
+   "label": "MongoDB",
+   "sublabel": "rs0 · DB chung",
+   "row": 3,
+   "col": 2
+  },
+  {
+   "id": "minio",
+   "type": "database",
+   "label": "MinIO",
+   "sublabel": "object storage",
+   "row": 0,
+   "col": 5
+  },
+  {
+   "id": "indexgen",
+   "type": "backend",
+   "label": "w-index-generator",
+   "sublabel": "index_configs",
+   "row": 3,
+   "col": 1
+  }
+ ],
+ "boundaries": [
+  {
+   "kind": "region",
+   "label": "Core domain services (TCP RPC)",
+   "wraps": [
+    "identity",
+    "authz",
+    "resource",
+    "approval",
+    "workflow"
+   ]
+  },
+  {
+   "kind": "region",
+   "label": "Event consumers",
+   "wraps": [
+    "notification",
+    "activity",
+    "dashboard",
+    "dlq"
+   ]
+  }
+ ],
+ "connections": [
+  {
+   "id": "user-ui",
+   "from": "user",
+   "to": "ui",
+   "label": "HTTPS",
+   "variant": "emphasis"
+  },
+  {
+   "id": "ui-kc",
+   "from": "ui",
+   "to": "keycloak",
+   "label": "OIDC+PKCE",
+   "variant": "security"
+  },
+  {
+   "id": "ui-gw",
+   "from": "ui",
+   "to": "gateway",
+   "label": "REST + JWT",
+   "variant": "emphasis"
+  },
+  {
+   "id": "gw-kc",
+   "from": "gateway",
+   "to": "keycloak",
+   "label": "JWKS",
+   "variant": "security"
+  },
+  {
+   "id": "gw-disc",
+   "from": "gateway",
+   "to": "discovery",
+   "label": "lookup"
+  },
+  {
+   "id": "gw-redis",
+   "from": "gateway",
+   "to": "redis",
+   "label": "cache"
+  },
+  {
+   "id": "gw-resource",
+   "from": "gateway",
+   "to": "resource",
+   "label": "TCP RPC",
+   "variant": "emphasis"
+  },
+  {
+   "id": "gw-authz",
+   "from": "gateway",
+   "to": "authz",
+   "label": "authz"
+  },
+  {
+   "id": "gw-identity",
+   "from": "gateway",
+   "to": "identity"
+  },
+  {
+   "id": "gw-approval",
+   "from": "gateway",
+   "to": "approval"
+  },
+  {
+   "id": "gw-workflow",
+   "from": "gateway",
+   "to": "workflow"
+  },
+  {
+   "id": "identity-kc",
+   "from": "identity",
+   "to": "keycloak",
+   "label": "Admin API",
+   "variant": "security"
+  },
+  {
+   "id": "resource-mongo",
+   "from": "resource",
+   "to": "mongo",
+   "label": "tx"
+  },
+  {
+   "id": "resource-bus",
+   "from": "resource",
+   "to": "bus",
+   "label": "event/cmd",
+   "variant": "dashed"
+  },
+  {
+   "id": "workflow-bus",
+   "from": "workflow",
+   "to": "bus",
+   "label": "saga cmd",
+   "variant": "dashed"
+  },
+  {
+   "id": "approval-bus",
+   "from": "approval",
+   "to": "bus",
+   "label": "event",
+   "variant": "dashed"
+  },
+  {
+   "id": "bus-notification",
+   "from": "bus",
+   "to": "notification",
+   "variant": "dashed"
+  },
+  {
+   "id": "bus-activity",
+   "from": "bus",
+   "to": "activity",
+   "variant": "dashed"
+  },
+  {
+   "id": "bus-dashboard",
+   "from": "bus",
+   "to": "dashboard",
+   "variant": "dashed"
+  },
+  {
+   "id": "bus-dlq",
+   "from": "bus",
+   "to": "dlq",
+   "label": "DLQ",
+   "variant": "dashed"
+  },
+  {
+   "id": "scheduler-bus",
+   "from": "scheduler",
+   "to": "bus",
+   "label": "cron",
+   "variant": "dashed"
+  },
+  {
+   "id": "notification-centrifugo",
+   "from": "notification",
+   "to": "centrifugo",
+   "label": "publish"
+  },
+  {
+   "id": "centrifugo-ui",
+   "from": "centrifugo",
+   "to": "ui",
+   "label": "realtime"
+  },
+  {
+   "id": "files-minio",
+   "from": "files",
+   "to": "minio",
+   "label": "S3"
+  },
+  {
+   "id": "indexgen-mongo",
+   "from": "indexgen",
+   "to": "mongo",
+   "label": "index"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "cyan",
+   "title": "Giao tiếp",
+   "items": [
+    "RPC (TCP) khi cần kết quả ngay: gateway → service",
+    "Command (queue đích, outbox + inbox) khi cần đúng một service làm việc X",
+    "Event (pm.events) cho việc đã xảy ra, 0..N bên nghe",
+    "Retry 5s → 30s → 2m → DLQ"
+   ]
+  },
+  {
+   "dot": "emerald",
+   "title": "Dữ liệu",
+   "items": [
+    "Một MongoDB chung (rs0), mỗi service sở hữu collection riêng",
+    "Transaction + optimistic concurrency, outbox ghi cùng transaction",
+    "Index khai báo qua index_configs, không tạo lúc khởi động"
+   ]
+  },
+  {
+   "dot": "violet",
+   "title": "Điều phối",
+   "items": [
+    "Choreography: notification, activity, dashboard, gửi duyệt task",
+    "Orchestration: w-manage-workflow (Offboarding) — biên nhận operationKey, expiresAt, tự hoàn tác",
+    "Approval engine dùng chung: không chứa nghiệp vụ, chính sách trong config"
+   ]
+  },
+  {
+   "dot": "rose",
+   "title": "Bảo mật",
+   "items": [
+    "Keycloak OIDC; gateway kiểm JWT qua JWKS",
+    "w-authorization: RBAC admin / senior-manager / member",
+    "Gateway chuyển quyền xuống service, service kiểm lại"
+   ]
+  }
+ ]
+}

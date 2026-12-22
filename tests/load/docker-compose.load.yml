@@ -1,0 +1,446 @@
+name: pm-load
+
+x-health: &health
+  interval: 5s
+  timeout: 5s
+  retries: 30
+  start_period: 5s
+
+x-service: &service
+  restart: unless-stopped
+  init: true
+  pull_policy: never
+  environment:
+    OTEL_EXPORTER_OTLP_ENDPOINT: ''
+  volumes:
+    - ../../config:/repo/config:ro
+  networks:
+    - pm-load-network
+
+services:
+  redis:
+    image: redis:7.4-alpine
+    pull_policy: never
+    restart: unless-stopped
+    command: ['redis-server', '--save', '', '--appendonly', 'no']
+    volumes:
+      - pm_load_redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    networks:
+      - pm-load-network
+
+  mongodb:
+    image: mongo:7
+    pull_policy: never
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:38017:38017'
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:-admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-admin123}
+      MONGO_REPLICA_KEY: ${MONGO_REPLICA_KEY:-cG0tbG9hZC1yZXBsaWNhLWtleS1pc29sYXRlZA==}
+      MONGO_REPLICA_HOST: mongodb:38017
+    entrypoint:
+      - /bin/bash
+      - -c
+      - |
+        set -euo pipefail
+        printf '%s\n' "$$MONGO_REPLICA_KEY" > /tmp/mongo-keyfile
+        chmod 400 /tmp/mongo-keyfile
+        chown mongodb:mongodb /tmp/mongo-keyfile
+        (
+          until mongosh --quiet --port 38017 \
+            -u "$$MONGO_INITDB_ROOT_USERNAME" \
+            -p "$$MONGO_INITDB_ROOT_PASSWORD" \
+            --authenticationDatabase admin \
+            --eval "
+              const opts = db.adminCommand({ getCmdLineOpts: 1 });
+              const repl = opts.parsed?.replication;
+              if ((repl?.replSet || repl?.replSetName) !== 'rs0') quit(2);
+              try {
+                if (rs.status().ok === 1) quit(0);
+              } catch (e) {
+                if (e.codeName === 'NotYetInitialized' || e.code === 94) {
+                  rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: process.env.MONGO_REPLICA_HOST || 'mongodb:38017' }] });
+                  quit(0);
+                }
+                throw e;
+              }
+              quit(1);
+            " >/dev/null 2>&1; do
+            sleep 1
+          done
+        ) &
+        exec docker-entrypoint.sh mongod --port 38017 --replSet rs0 --bind_ip_all --keyFile /tmp/mongo-keyfile
+    volumes:
+      - pm_load_mongodb_data:/data/db
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet --port 38017 -u "$$MONGO_INITDB_ROOT_USERNAME" -p "$$MONGO_INITDB_ROOT_PASSWORD"
+          --authenticationDatabase admin
+          --eval "const h = db.hello(); quit(h.isWritablePrimary && h.setName === 'rs0' ? 0 : 1)"
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+    networks:
+      - pm-load-network
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    pull_policy: never
+    hostname: rabbitmq-load
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:38672:15672'
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    volumes:
+      - pm_load_rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - pm-load-network
+
+  keycloak-db:
+    image: postgres:16-alpine
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: ${KEYCLOAK_DB_USER:-keycloak}
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak}
+    volumes:
+      - pm_load_keycloak_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${KEYCLOAK_DB_USER:-keycloak} -d keycloak']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - pm-load-network
+
+  keycloak:
+    image: project-management-keycloak
+    pull_policy: never
+    restart: unless-stopped
+    command: ['start-dev', '--import-realm']
+    volumes:
+      - ../../docker/keycloak/pm-realm.json:/opt/keycloak/data/import/pm-realm.json:ro
+    ports:
+      - '127.0.0.1:38081:38081'
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
+      KC_DB_USERNAME: ${KEYCLOAK_DB_USER:-keycloak}
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak}
+      KC_HTTP_PORT: '38081'
+      KC_HEALTH_ENABLED: 'true'
+      KC_HTTP_ENABLED: 'true'
+      KC_HOSTNAME_STRICT: 'false'
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          [[ $$(cat <&3) == *'"UP"'* ]]
+      interval: 5s
+      timeout: 5s
+      retries: 36
+      start_period: 15s
+    networks:
+      - pm-load-network
+
+  centrifugo:
+    image: centrifugo/centrifugo:v6.10.5
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      CENTRIFUGO_ENGINE_TYPE: redis
+      CENTRIFUGO_ENGINE_REDIS_ADDRESS: redis://redis:6379
+      CENTRIFUGO_HTTP_API_KEY: dev-centrifugo-api-key
+      CENTRIFUGO_CLIENT_TOKEN_JWKS_PUBLIC_ENDPOINT: http://keycloak:38081/realms/pm/protocol/openid-connect/certs
+      CENTRIFUGO_CLIENT_TOKEN_ISSUER: http://127.0.0.1:38081/realms/pm
+      CENTRIFUGO_CLIENT_TOKEN_AUDIENCE: w-identity
+      CENTRIFUGO_CLIENT_TOKEN_INSECURE_SKIP_JWKS_ENDPOINT_SAFETY_CHECK: 'true'
+      CENTRIFUGO_CLIENT_ALLOWED_ORIGINS: http://127.0.0.1:38000
+      CENTRIFUGO_CHANNEL_WITHOUT_NAMESPACE_ALLOW_USER_LIMITED_CHANNELS: 'true'
+      CENTRIFUGO_CHANNEL_WITHOUT_NAMESPACE_HISTORY_SIZE: '200'
+      CENTRIFUGO_CHANNEL_WITHOUT_NAMESPACE_HISTORY_TTL: 300s
+      CENTRIFUGO_CHANNEL_WITHOUT_NAMESPACE_FORCE_RECOVERY: 'true'
+      CENTRIFUGO_HEALTH_ENABLED: 'true'
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '--no-verbose', '--tries=1', '--spider', 'http://127.0.0.1:8000/health']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - pm-load-network
+
+  service-discovery:
+    <<: *service
+    image: pm/service-discovery
+    environment:
+      PORT: '8500'
+      OTEL_SERVICE_NAME: service-discovery
+      OTEL_EXPORTER_OTLP_ENDPOINT: ''
+    healthcheck:
+      <<: *health
+      test: ['CMD-SHELL', 'nc -z 127.0.0.1 8500']
+
+  w-authorization:
+    <<: *service
+    image: pm/w-authorization
+    env_file: ../../docker/env/w-authorization.env
+    environment:
+      MONGODB_URI: mongodb://admin:admin123@mongodb:38017/project-management?authSource=admin&replicaSet=rs0&directConnection=true
+      KEYCLOAK_URL: http://keycloak:38081
+      KEYCLOAK_ISSUER: http://127.0.0.1:38081/realms/pm
+      OTEL_EXPORTER_OTLP_ENDPOINT: ''
+    healthcheck:
+      <<: *health
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9003/health/ready']
+    depends_on:
+      service-discovery:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+
+  w-identity:
+    <<: *service
+    image: pm/w-identity
+    env_file: ../../docker/env/w-identity.env
+    environment:
+      MONGODB_URI: mongodb://admin:admin123@mongodb:38017/project-management?authSource=admin&replicaSet=rs0&directConnection=true
+      KEYCLOAK_URL: http://keycloak:38081
+      KEYCLOAK_ISSUER: http://127.0.0.1:38081/realms/pm
+      OTEL_EXPORTER_OTLP_ENDPOINT: ''
+    healthcheck:
+      <<: *health
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9002/health/ready']
+    depends_on:
+      service-discovery:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+
+  w-resource-management:
+    <<: *service
+    image: pm/w-resource-management
+    env_file: ../../docker/env/w-resource-management.env
+    environment:
+      MONGODB_URI: mongodb://admin:admin123@mongodb:38017/project-management?authSource=admin&replicaSet=rs0&directConnection=true
+      OTEL_EXPORTER_OTLP_ENDPOINT: ''
+    healthcheck:
+      <<: *health
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9004/health/ready']
+    depends_on:
+      service-discovery:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  w-manage-approval:
+    <<: *service
+    image: pm/w-manage-approval
+    env_file: ../../docker/env/w-manage-approval.env
+    environment:
+      MONGODB_URI: mongodb://admin:admin123@mongodb:38017/project-management?authSource=admin&replicaSet=rs0&directConnection=true
+      OTEL_EXPORTER_OTLP_ENDPOINT: ''
+    healthcheck:
+      <<: *health
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9006/health/ready']
+    depends_on:
+      service-discovery:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  w-manage-workflow:
+    <<: *service
+    image: pm/w-manage-workflow
+    env_file: ../../docker/env/w-manage-workflow.env
+    environment:
+      MONGODB_URI: mongodb://admin:admin123@mongodb:38017/project-management?authSource=admin&replicaSet=rs0&directConnection=true
+      KEYCLOAK_ISSUER: http://127.0.0.1:38081/realms/pm
+      OTEL_EXPORTER_OTLP_ENDPOINT: ''
+    healthcheck:
+      <<: *health
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9016/health/ready']
+    depends_on:
+      service-discovery:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  w-notification:
+    <<: *service
+    image: pm/w-notification
+    env_file: ../../docker/env/w-notification.env
+    environment:
+      MONGODB_URI: mongodb://admin:admin123@mongodb:38017/project-management?authSource=admin&replicaSet=rs0&directConnection=true
+      OTEL_EXPORTER_OTLP_ENDPOINT: ''
+    healthcheck:
+      <<: *health
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9007/health/ready']
+    depends_on:
+      service-discovery:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      centrifugo:
+        condition: service_healthy
+
+  w-activity-log:
+    <<: *service
+    image: pm/w-activity-log
+    env_file: ../../docker/env/w-activity-log.env
+    environment:
+      MONGODB_URI: mongodb://admin:admin123@mongodb:38017/project-management?authSource=admin&replicaSet=rs0&directConnection=true
+      OTEL_EXPORTER_OTLP_ENDPOINT: ''
+    healthcheck:
+      <<: *health
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9005/health/ready']
+    depends_on:
+      service-discovery:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  api-gateway:
+    <<: *service
+    image: pm/api-gateway
+    env_file: ../../docker/env/api-gateway.env
+    environment:
+      PORT: '38000'
+      KEYCLOAK_ISSUER: http://127.0.0.1:38081/realms/pm
+      KEYCLOAK_JWKS_URL: http://keycloak:38081/realms/pm/protocol/openid-connect/certs
+      GATEWAY_CORS_ORIGINS: http://127.0.0.1:38000
+      # Raise rate limit explicitly for load testing (unset/disabled by default in docker/env/api-gateway.env; max allowed is 1_000_000).
+      GATEWAY_RATE_LIMIT_MAX: '1000000'
+      GATEWAY_RATE_LIMIT_WINDOW_MS: '60000'
+      OTEL_EXPORTER_OTLP_ENDPOINT: ''
+    ports:
+      - '127.0.0.1:38000:38000'
+    healthcheck:
+      <<: *health
+      test: ['CMD-SHELL', 'nc -z 127.0.0.1 38000']
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      service-discovery:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      w-authorization:
+        condition: service_healthy
+      w-identity:
+        condition: service_healthy
+      w-resource-management:
+        condition: service_healthy
+      w-manage-approval:
+        condition: service_healthy
+      w-manage-workflow:
+        condition: service_healthy
+      w-notification:
+        condition: service_healthy
+      w-activity-log:
+        condition: service_healthy
+      admin-seed:
+        condition: service_completed_successfully
+      types-seed:
+        condition: service_completed_successfully
+
+  admin-seed:
+    image: pm/w-identity
+    pull_policy: never
+    command: ['node', 'dist/seed-admin']
+    env_file: ../../docker/env/w-identity.env
+    environment:
+      MONGODB_URI: mongodb://admin:admin123@mongodb:38017/project-management?authSource=admin&replicaSet=rs0&directConnection=true
+      KEYCLOAK_URL: http://keycloak:38081
+      KEYCLOAK_ISSUER: http://127.0.0.1:38081/realms/pm
+      OTEL_EXPORTER_OTLP_ENDPOINT: ''
+    restart: on-failure
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      w-identity:
+        condition: service_healthy
+    networks:
+      - pm-load-network
+
+  types-seed:
+    image: pm/w-resource-management
+    pull_policy: never
+    command: ['node', '/repo/docker/types-seed.mjs']
+    env_file: ../../docker/env/w-authorization.env
+    environment:
+      MONGODB_URI: mongodb://admin:admin123@mongodb:38017/project-management?authSource=admin&replicaSet=rs0&directConnection=true
+      KEYCLOAK_URL: http://keycloak:38081
+      KEYCLOAK_ISSUER: http://127.0.0.1:38081/realms/pm
+      OTEL_EXPORTER_OTLP_ENDPOINT: ''
+    restart: on-failure
+    volumes:
+      - ../../docker/types-seed.mjs:/repo/docker/types-seed.mjs:ro
+    depends_on:
+      w-resource-management:
+        condition: service_healthy
+      admin-seed:
+        condition: service_completed_successfully
+    networks:
+      - pm-load-network
+
+volumes:
+  pm_load_redis_data:
+  pm_load_mongodb_data:
+  pm_load_rabbitmq_data:
+  pm_load_keycloak_db_data:
+
+networks:
+  pm-load-network:
+    name: pm-load-network
+    driver: bridge

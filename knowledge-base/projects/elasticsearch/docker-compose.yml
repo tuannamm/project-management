@@ -1,0 +1,34 @@
+# Phòng thí nghiệm Elasticsearch, tách hẳn khỏi hệ thống project-management.
+# Chỉ dùng trên máy cá nhân: bảo mật đang tắt, nên cổng chỉ mở cho 127.0.0.1.
+name: es-lab
+
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.6.0
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: 'false'
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+      # Máy cá nhân hay gần đầy ổ; mặc định Elasticsearch sẽ ngừng cấp shard khi ổ đầy 85%.
+      cluster.routing.allocation.disk.threshold_enabled: 'false'
+    mem_limit: 1536m
+    ports: ['127.0.0.1:9200:9200']
+    volumes: ['es-data:/usr/share/elasticsearch/data']
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -sf "http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=2s"']
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:9.6.0
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      TELEMETRY_OPTIN: 'false'
+    mem_limit: 2g
+    ports: ['127.0.0.1:5601:5601']
+    depends_on:
+      elasticsearch: { condition: service_healthy }
+
+volumes:
+  es-data:

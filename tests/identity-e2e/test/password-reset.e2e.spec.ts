@@ -1,3 +1,4 @@
+import { requireTestEnv } from '@lib-infrastructure/jest-preset/test-infra';
 import { createAllTestIndexes } from '../../index-fixtures';
 import { test } from '@jest/globals';
 // Uses a disposable realm/database; does not modify the dev pm realm.
@@ -32,10 +33,9 @@ test('admin password reset through the real identity stack', async () => {
   const realm = `password-reset-${randomUUID()}`;
   const database = `password_reset_${randomUUID().replaceAll('-', '')}`;
   const keycloak =
-    process.env.IDENTITY_TEST_KEYCLOAK_URL ?? 'http://localhost:8081';
+    requireTestEnv('IDENTITY_TEST_KEYCLOAK_URL');
   const mongo =
-    process.env.IDENTITY_TEST_MONGO_URI ??
-    'mongodb://admin:admin123@localhost:27017/?authSource=admin';
+    requireTestEnv('IDENTITY_TEST_MONGO_URI');
   let masterToken,
     registry,
     service,
@@ -184,8 +184,7 @@ test('admin password reset through the real identity stack', async () => {
       HEALTH_HOST: '127.0.0.1',
       SERVICE_NAME: 'w-identity',
       RABBITMQ_URI:
-        process.env.IDENTITY_TEST_RABBITMQ_URI ??
-        'amqp://guest:guest@localhost:5672',
+        requireTestEnv('IDENTITY_TEST_RABBITMQ_URI'),
       RABBITMQ_QUEUE: realm,
       RABBITMQ_EXCHANGE: `${realm}.events`,
       RABBITMQ_DLX: `${realm}.dlx`,

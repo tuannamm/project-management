@@ -1,3 +1,4 @@
+import { requireTestEnv } from '@lib-infrastructure/jest-preset/test-infra';
 import { createAllTestIndexes } from '../../index-fixtures';
 import { test } from '@jest/globals';
 // Uses a disposable realm/database; does not modify the dev pm realm.
@@ -33,10 +34,9 @@ test('gateway authorization cache invalidation and Redis fallback', async () => 
   const realm = `authz-cache-${randomUUID()}`;
   const database = realm.replaceAll('-', '_');
   const keycloak =
-    process.env.IDENTITY_TEST_KEYCLOAK_URL ?? 'http://localhost:8081';
+    requireTestEnv('IDENTITY_TEST_KEYCLOAK_URL');
   const mongo =
-    process.env.IDENTITY_TEST_MONGO_URI ??
-    'mongodb://admin:admin123@localhost:27017/?authSource=admin';
+    requireTestEnv('IDENTITY_TEST_MONGO_URI');
   let masterToken,
     registry,
     service,
@@ -183,8 +183,7 @@ test('gateway authorization cache invalidation and Redis fallback', async () => 
       HEALTH_HOST: '127.0.0.1',
       SERVICE_NAME: 'w-identity',
       RABBITMQ_URI:
-        process.env.IDENTITY_TEST_RABBITMQ_URI ??
-        'amqp://guest:guest@localhost:5672',
+        requireTestEnv('IDENTITY_TEST_RABBITMQ_URI'),
       RABBITMQ_QUEUE: realm,
       RABBITMQ_EXCHANGE: `${realm}.events`,
       RABBITMQ_DLX: `${realm}.dlx`,
@@ -203,7 +202,7 @@ test('gateway authorization cache invalidation and Redis fallback', async () => 
       KEYCLOAK_ISSUER: `${keycloak}/realms/${realm}`,
       KEYCLOAK_CLIENT_ID: 'identity-service',
       KEYCLOAK_CLIENT_SECRET: 'dev-identity-secret',
-      REDIS_URI: process.env.IDENTITY_TEST_REDIS_URI,
+      REDIS_URI: requireTestEnv('IDENTITY_TEST_REDIS_URI'),
       AUTHZ_CACHE_TTL_SECONDS: '3600',
     });
     // One shared database for every service (same as production config): identity and

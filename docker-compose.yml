@@ -19,6 +19,7 @@ x-service: &service
   # Set OTEL_ENDPOINT=http://otel-lgtm:4318 in .env to enable export with the observability profile.
   environment:
     OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_ENDPOINT:-}
+    REGISTRY_TOKEN: ${REGISTRY_TOKEN:?Set REGISTRY_TOKEN in the root .env (at least 32 random bytes)}
   volumes:
     - ./config:/repo/config:ro
   networks:
@@ -52,7 +53,7 @@ services:
     restart: unless-stopped
     command: ['redis-server', '--appendonly', 'yes']
     ports:
-      - '6379:6379'
+      - '127.0.0.1:6379:6379'
     volumes:
       - redis_data:/data
     healthcheck:
@@ -68,7 +69,7 @@ services:
     container_name: pm-mongodb
     restart: unless-stopped
     ports:
-      - '27017:27017'
+      - '127.0.0.1:27017:27017'
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:-admin}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-admin123}
@@ -128,8 +129,8 @@ services:
     hostname: rabbitmq # the node name is part of the data path: keep it across re-creates
     restart: unless-stopped
     ports:
-      - '5672:5672' # AMQP
-      - '15672:15672' # Management UI
+      - '127.0.0.1:5672:5672' # AMQP
+      - '127.0.0.1:15672:15672' # Management UI
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
@@ -173,7 +174,7 @@ services:
     volumes:
       - ./docker/keycloak/pm-realm.json:/opt/keycloak/data/import/pm-realm.json:ro
     ports:
-      - '8081:8080' # 8080 để dành cho app
+      - '127.0.0.1:8081:8080' # 8080 để dành cho app
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
@@ -208,7 +209,7 @@ services:
     container_name: pm-centrifugo
     restart: unless-stopped
     ports:
-      - '${CENTRIFUGO_PORT:-8000}:8000'
+      - '127.0.0.1:${CENTRIFUGO_PORT:-8000}:8000'
     environment:
       CENTRIFUGO_ENGINE_TYPE: redis
       CENTRIFUGO_ENGINE_REDIS_ADDRESS: redis://redis:6379
@@ -246,8 +247,8 @@ services:
     restart: unless-stopped
     command: ['server', '/data', '--console-address', ':9001']
     ports:
-      - '9000:9000'
-      - '9001:9001'
+      - '127.0.0.1:9000:9000'
+      - '127.0.0.1:9001:9001'
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin123}
@@ -320,11 +321,12 @@ services:
     image: pm/service-discovery
     build: { <<: *build, args: { APP: service-discovery } }
     environment:
+      REGISTRY_TOKEN: ${REGISTRY_TOKEN:?Set REGISTRY_TOKEN in the root .env (at least 32 random bytes)}
       PORT: '8500'
       OTEL_SERVICE_NAME: service-discovery
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_ENDPOINT:-}
     ports:
-      - '8500:8500'
+      - '127.0.0.1:8500:8500'
     healthcheck:
       <<: *health
       test: ['CMD-SHELL', 'nc -z 127.0.0.1 8500']
@@ -335,8 +337,8 @@ services:
     build: { <<: *build, args: { APP: w-authorization } }
     env_file: docker/env/w-authorization.env
     ports:
-      - '4003:4003'
-      - '9003:9003'
+      - '127.0.0.1:4003:4003'
+      - '127.0.0.1:9003:9003'
     healthcheck:
       <<: *health
       test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9003/health/ready']
@@ -356,8 +358,8 @@ services:
     build: { <<: *build, args: { APP: w-identity } }
     env_file: docker/env/w-identity.env
     ports:
-      - '4002:4002'
-      - '9002:9002'
+      - '127.0.0.1:4002:4002'
+      - '127.0.0.1:9002:9002'
     healthcheck:
       <<: *health
       test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9002/health/ready']
@@ -377,8 +379,8 @@ services:
     build: { <<: *build, args: { APP: w-resource-management } }
     env_file: docker/env/w-resource-management.env
     ports:
-      - '4004:4004'
-      - '9004:9004'
+      - '127.0.0.1:4004:4004'
+      - '127.0.0.1:9004:9004'
     healthcheck:
       <<: *health
       test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9004/health/ready']
@@ -396,8 +398,8 @@ services:
     build: { <<: *build, args: { APP: w-manage-approval } }
     env_file: docker/env/w-manage-approval.env
     ports:
-      - '4006:4006'
-      - '9006:9006'
+      - '127.0.0.1:4006:4006'
+      - '127.0.0.1:9006:9006'
     healthcheck:
       <<: *health
       test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9006/health/ready']
@@ -415,8 +417,8 @@ services:
     build: { <<: *build, args: { APP: w-manage-workflow } }
     env_file: docker/env/w-manage-workflow.env
     ports:
-      - '4016:4016'
-      - '9016:9016'
+      - '127.0.0.1:4016:4016'
+      - '127.0.0.1:9016:9016'
     healthcheck:
       <<: *health
       test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9016/health/ready']
@@ -434,8 +436,8 @@ services:
     build: { <<: *build, args: { APP: w-notification } }
     env_file: docker/env/w-notification.env
     ports:
-      - '4007:4007'
-      - '9007:9007'
+      - '127.0.0.1:4007:4007'
+      - '127.0.0.1:9007:9007'
     healthcheck:
       <<: *health
       test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9007/health/ready']
@@ -455,8 +457,8 @@ services:
     build: { <<: *build, args: { APP: w-activity-log } }
     env_file: docker/env/w-activity-log.env
     ports:
-      - '4005:4005'
-      - '9005:9005'
+      - '127.0.0.1:4005:4005'
+      - '127.0.0.1:9005:9005'
     healthcheck:
       <<: *health
       test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9005/health/ready']
@@ -474,8 +476,8 @@ services:
     build: { <<: *build, args: { APP: w-dashboard } }
     env_file: docker/env/w-dashboard.env
     ports:
-      - '4010:4010'
-      - '9010:9010'
+      - '127.0.0.1:4010:4010'
+      - '127.0.0.1:9010:9010'
     healthcheck:
       <<: *health
       test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9010/health/ready']
@@ -496,7 +498,7 @@ services:
     build: { <<: *build, args: { APP: w-index-generator } }
     env_file: docker/env/w-index-generator.env
     ports:
-      - '9011:9011'
+      - '127.0.0.1:9011:9011'
     healthcheck:
       <<: *health
       test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9011/health/ready']
@@ -510,8 +512,8 @@ services:
     build: { <<: *build, args: { APP: w-dlq-manager } }
     env_file: docker/env/w-dlq-manager.env
     ports:
-      - '4011:4011'
-      - '9012:9012'
+      - '127.0.0.1:4011:4011'
+      - '127.0.0.1:9012:9012'
     healthcheck:
       <<: *health
       test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9012/health/ready']
@@ -530,7 +532,7 @@ services:
     build: { <<: *build, args: { APP: w-job-scheduler } }
     env_file: docker/env/w-job-scheduler.env
     ports:
-      - '9013:9013'
+      - '127.0.0.1:9013:9013'
     healthcheck:
       <<: *health
       test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9013/health/ready']
@@ -546,8 +548,8 @@ services:
     build: { <<: *build, args: { APP: w-file-management } }
     env_file: docker/env/w-file-management.env
     ports:
-      - '4014:4014'
-      - '9014:9014'
+      - '127.0.0.1:4014:4014'
+      - '127.0.0.1:9014:9014'
     volumes: []
     healthcheck:
       <<: *health
@@ -570,8 +572,8 @@ services:
     build: { <<: *build, args: { APP: w-data-export } }
     env_file: docker/env/w-data-export.env
     ports:
-      - '4015:4015'
-      - '9015:9015'
+      - '127.0.0.1:4015:4015'
+      - '127.0.0.1:9015:9015'
     volumes: []
     tmpfs:
       - /tmp
@@ -594,7 +596,7 @@ services:
     build: { <<: *build, args: { APP: api-gateway } }
     env_file: docker/env/api-gateway.env
     ports:
-      - '3000:3000'
+      - '127.0.0.1:3000:3000'
     healthcheck:
       <<: *health
       test: ['CMD-SHELL', 'nc -z 127.0.0.1 3000']
@@ -693,7 +695,7 @@ services:
     build: { context: ., dockerfile: docker/ui.Dockerfile }
     restart: unless-stopped
     ports:
-      - '3002:3002'
+      - '127.0.0.1:3002:3002'
     healthcheck:
       <<: *health
       test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:3002/']

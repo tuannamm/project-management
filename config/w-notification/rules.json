@@ -497,5 +497,24 @@
       "type": "workflow",
       "id": "data.instanceId"
     }
+  },
+  {
+    "event": "user.status_drift_detected",
+    "version": 1,
+    "recipients": [
+      {
+        "permission": "users:reset-password"
+      }
+    ],
+    "excludeActor": false,
+    "template": "user.status_drift_detected",
+    "params": {
+      "userLabel": "data.userLabel",
+      "localStatus": "data.localStatus"
+    },
+    "link": {
+      "type": "user",
+      "id": "data.userId"
+    }
   }
 ]

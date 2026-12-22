@@ -694,6 +694,9 @@ services:
     restart: unless-stopped
     ports:
       - '3002:3002'
+    healthcheck:
+      <<: *health
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:3002/']
     depends_on:
       api-gateway:
         condition: service_healthy

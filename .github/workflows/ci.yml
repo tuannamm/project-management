@@ -1,0 +1,276 @@
+name: CI Gate
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CI: "true"
+
+jobs:
+  checks:
+    name: Checks (build, lint, typecheck, unit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      run_all: ${{ steps.plan.outputs.run_all }}
+      exact_base: ${{ steps.plan.outputs.exact_base }}
+      base_sha: ${{ steps.plan.outputs.base_sha }}
+      head_sha: ${{ steps.plan.outputs.head_sha }}
+      has_checks: ${{ steps.plan.outputs.has_checks }}
+      has_integration: ${{ steps.plan.outputs.has_integration }}
+      has_e2e: ${{ steps.plan.outputs.has_e2e }}
+    steps:
+      - name: Rewrite SSH submodule URL to HTTPS
+        run: git config --global url."https://github.com/".insteadOf "git@github.com:"
+
+      - name: Checkout repository and submodules
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          token: ${{ secrets.SUBMODULES_READ_TOKEN || github.token }}
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Plan affected projects
+        id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          HEAD_SHA="$(git rev-parse HEAD)"
+          BASE_SHA=""
+          RUN_ALL="false"
+          EXACT_BASE="false"
+
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            if git rev-parse --verify --quiet 'HEAD^2^{commit}' >/dev/null; then
+              BASE_SHA="$(git rev-parse HEAD^1)"
+            elif [ -n "$PR_BASE_SHA" ] && git cat-file -e "${PR_BASE_SHA}^{commit}" 2>/dev/null; then
+              BASE_SHA="$PR_BASE_SHA"
+            else
+              RUN_ALL="true"
+            fi
+          elif [ "$EVENT_NAME" = "push" ]; then
+            EXACT_BASE="true"
+            if [ -n "$PUSH_BEFORE" ] \
+              && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ] \
+              && git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+              BASE_SHA="$PUSH_BEFORE"
+            else
+              RUN_ALL="true"
+            fi
+          else
+            RUN_ALL="true"
+          fi
+
+          HAS_CHECKS="false"
+          HAS_INTEGRATION="false"
+          HAS_E2E="false"
+
+          if [ "$RUN_ALL" = "true" ]; then
+            echo "Running all projects (no resolvable base commit)"
+            HAS_CHECKS="true"
+            HAS_INTEGRATION="true"
+            HAS_E2E="true"
+          else
+            echo "Diffing ${BASE_SHA}..${HEAD_SHA} (exact_base=${EXACT_BASE})"
+            CHANGED_ARGS=(--csv --base "$BASE_SHA" --head "$HEAD_SHA")
+            if [ "$EXACT_BASE" = "true" ]; then
+              CHANGED_ARGS+=(--exact-base)
+            fi
+            FILES="$(node scripts/changed-files.cjs "${CHANGED_ARGS[@]}")"
+            if [ -n "$FILES" ]; then
+              echo "Changed files: $FILES"
+              CHECKS_PROJECTS="$(npx nx show projects --affected --files="$FILES")"
+              INT_PROJECTS="$(npx nx show projects --affected --files="$FILES" --with-target=test:integration)"
+              E2E_PROJECTS="$(npx nx show projects --affected --files="$FILES" --with-target=test:e2e)"
+
+              if [ -n "$(printf '%s' "$CHECKS_PROJECTS" | tr -d '[:space:]')" ]; then
+                HAS_CHECKS="true"
+                echo "Affected projects:"
+                echo "$CHECKS_PROJECTS"
+              fi
+              if [ -n "$(printf '%s' "$INT_PROJECTS" | tr -d '[:space:]')" ]; then
+                HAS_INTEGRATION="true"
+                echo "Integration targets:"
+                echo "$INT_PROJECTS"
+              fi
+              if [ -n "$(printf '%s' "$E2E_PROJECTS" | tr -d '[:space:]')" ]; then
+                HAS_E2E="true"
+                echo "E2E targets:"
+                echo "$E2E_PROJECTS"
+              fi
+            else
+              echo "No changed files"
+            fi
+          fi
+
+          {
+            echo "run_all=$RUN_ALL"
+            echo "exact_base=$EXACT_BASE"
+            echo "base_sha=$BASE_SHA"
+            echo "head_sha=$HEAD_SHA"
+            echo "has_checks=$HAS_CHECKS"
+            echo "has_integration=$HAS_INTEGRATION"
+            echo "has_e2e=$HAS_E2E"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Run build, lint, typecheck, and unit tests
+        if: steps.plan.outputs.has_checks == 'true'
+        env:
+          RUN_ALL: ${{ steps.plan.outputs.run_all }}
+          EXACT_BASE: ${{ steps.plan.outputs.exact_base }}
+          BASE_SHA: ${{ steps.plan.outputs.base_sha }}
+          HEAD_SHA: ${{ steps.plan.outputs.head_sha }}
+        run: |
+          set -euo pipefail
+          if [ "$RUN_ALL" = "true" ]; then
+            npx nx run-many -t build lint typecheck test
+          else
+            CHANGED_ARGS=(--csv --base "$BASE_SHA" --head "$HEAD_SHA")
+            if [ "$EXACT_BASE" = "true" ]; then
+              CHANGED_ARGS+=(--exact-base)
+            fi
+            FILES="$(node scripts/changed-files.cjs "${CHANGED_ARGS[@]}")"
+            npx nx affected -t build lint typecheck test --files="$FILES"
+          fi
+
+  integration:
+    name: Integration tests
+    needs: checks
+    if: needs.checks.outputs.has_integration == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Rewrite SSH submodule URL to HTTPS
+        run: git config --global url."https://github.com/".insteadOf "git@github.com:"
+
+      - name: Checkout repository and submodules
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          token: ${{ secrets.SUBMODULES_READ_TOKEN || github.token }}
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Pre-pull test infrastructure images
+        run: docker compose -f docker-compose.test.yml pull --quiet
+
+      - name: Start shared test infrastructure
+        env:
+          PMTEST_UP_TIMEOUT_MS: "240000"
+        run: npm run test:infra:up
+
+      - name: Run integration tests
+        env:
+          RUN_ALL: ${{ needs.checks.outputs.run_all }}
+          EXACT_BASE: ${{ needs.checks.outputs.exact_base }}
+          BASE_SHA: ${{ needs.checks.outputs.base_sha }}
+          HEAD_SHA: ${{ needs.checks.outputs.head_sha }}
+        run: |
+          set -euo pipefail
+          if [ "$RUN_ALL" = "true" ]; then
+            npx nx run-many -t test:integration --parallel=2
+          else
+            CHANGED_ARGS=(--csv --base "$BASE_SHA" --head "$HEAD_SHA")
+            if [ "$EXACT_BASE" = "true" ]; then
+              CHANGED_ARGS+=(--exact-base)
+            fi
+            FILES="$(node scripts/changed-files.cjs "${CHANGED_ARGS[@]}")"
+            npx nx affected -t test:integration --parallel=2 --files="$FILES"
+          fi
+
+      - name: Tear down shared test infrastructure
+        if: always()
+        run: npm run test:infra:down
+
+  e2e:
+    name: E2E tests
+    needs: checks
+    if: needs.checks.outputs.has_e2e == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Rewrite SSH submodule URL to HTTPS
+        run: git config --global url."https://github.com/".insteadOf "git@github.com:"
+
+      - name: Checkout repository and submodules
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          token: ${{ secrets.SUBMODULES_READ_TOKEN || github.token }}
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Pre-pull test infrastructure images
+        run: docker compose -f docker-compose.test.yml pull --quiet
+
+      - name: Start shared test infrastructure
+        env:
+          PMTEST_UP_TIMEOUT_MS: "240000"
+        run: npm run test:infra:up
+
+      - name: Run E2E tests
+        env:
+          RUN_ALL: ${{ needs.checks.outputs.run_all }}
+          EXACT_BASE: ${{ needs.checks.outputs.exact_base }}
+          BASE_SHA: ${{ needs.checks.outputs.base_sha }}
+          HEAD_SHA: ${{ needs.checks.outputs.head_sha }}
+        run: |
+          set -euo pipefail
+          if [ "$RUN_ALL" = "true" ]; then
+            npx nx run-many -t test:e2e --parallel=1
+          else
+            CHANGED_ARGS=(--csv --base "$BASE_SHA" --head "$HEAD_SHA")
+            if [ "$EXACT_BASE" = "true" ]; then
+              CHANGED_ARGS+=(--exact-base)
+            fi
+            FILES="$(node scripts/changed-files.cjs "${CHANGED_ARGS[@]}")"
+            npx nx affected -t test:e2e --parallel=1 --files="$FILES"
+          fi
+
+      - name: Tear down shared test infrastructure
+        if: always()
+        run: npm run test:infra:down

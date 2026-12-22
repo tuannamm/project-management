@@ -39,12 +39,12 @@ describe('project sample notification config', () => {
   const rules = parseRules(readJson(RULES_PATH), templates);
 
   it('parses the real rules.json and templates.json without errors', () => {
-    expect(templates.size).toBe(20);
-    expect(parseTemplates(localized.en).size).toBe(20);
+    expect(templates.size).toBe(21);
+    expect(parseTemplates(localized.en).size).toBe(21);
     expect(
       parseRules(readJson(RULES_PATH), parseTemplates(localized.en)),
-    ).toHaveLength(21);
-    expect(rules).toHaveLength(21);
+    ).toHaveLength(22);
+    expect(rules).toHaveLength(22);
     expect(rules.map((rule) => rule.event).sort()).toEqual([
       'approval_request.approved',
       'approval_request.changes_requested',
@@ -64,6 +64,7 @@ describe('project sample notification config', () => {
       'task.assigned',
       'task.comment_added',
       'task.due_soon',
+      'user.status_drift_detected',
       'workflow.compensated',
       'workflow.compensation_incomplete',
       'workflow.completed',
@@ -365,6 +366,24 @@ describe('project sample notification config', () => {
         expectedUserIds: ['dx-user-1'],
         expectedPermissions: [],
       },
+      {
+        event: 'user.status_drift_detected',
+        envelope: {
+          type: 'user',
+          action: 'status_drift_detected',
+          version: 1,
+          actor: { type: 'system', id: 'w-job-scheduler' },
+          data: {
+            userId: 'u-drift-1',
+            userLabel: 'Nguyễn Văn A',
+            keycloakEnabled: false,
+            localStatus: 'active',
+            detectedAt: '2026-12-22T04:00:00.000Z',
+          },
+        },
+        expectedUserIds: [],
+        expectedPermissions: ['users:reset-password'],
+      },
     ];
 
     it.each(SAMPLE_CASES)(
@@ -631,6 +650,7 @@ describe('project sample notification config', () => {
 
   it('excludes human actors on user-triggered rules and keeps system due-soon and export requester recipients', async () => {
     const SELF_OR_SYSTEM_EVENTS = new Set([
+      'user.status_drift_detected',
       'workflow.completed',
       'workflow.compensated',
       'workflow.compensation_incomplete',
@@ -843,4 +863,43 @@ describe('project sample notification config', () => {
       expect(enRendered.body).not.toMatch(VIETNAMESE_DIACRITICS_RE);
     }
   });
+
+  it.each([
+    { localStatus: 'active', keycloakEnabled: false, expectedEn: 'disabled in Keycloak but active locally' },
+    { localStatus: 'disabled', keycloakEnabled: true, expectedEn: 'enabled in Keycloak but disabled locally' },
+    { localStatus: 'missing', keycloakEnabled: true, expectedEn: 'local status is missing while the account exists in Keycloak' },
+  ])(
+    'routes user.status_drift_detected to admins and renders $localStatus in both locales',
+    ({ localStatus, keycloakEnabled, expectedEn }) => {
+      const enTemplates = parseTemplates(localized.en);
+      const envelope: RuleEvaluationEnvelope = {
+        type: 'user',
+        action: 'status_drift_detected',
+        version: 1,
+        actor: { type: 'system', id: 'w-job-scheduler' },
+        data: {
+          userId: 'u-drift-1',
+          userLabel: 'Alex Tran',
+          keycloakEnabled,
+          localStatus,
+          detectedAt: '2026-12-22T04:00:00.000Z',
+        },
+      };
+      const [rule] = matchRules(rules, envelope);
+      expect(rule).toBeDefined();
+      const plan = extractRuleExecutionPlan(rule, envelope);
+      expect(plan.explicitUserIds).toEqual([]);
+      expect(plan.permissions).toEqual(['users:reset-password']);
+      expect(plan.link).toEqual({ type: 'user', id: 'u-drift-1' });
+      const vi = renderTemplate(templates, rule.template, plan.params, envelope, 'vi');
+      const en = renderTemplate(enTemplates, rule.template, plan.params, envelope, 'en');
+      expect(vi.title).toMatch(VIETNAMESE_DIACRITICS_RE);
+      expect(vi.body).toMatch(VIETNAMESE_DIACRITICS_RE);
+      expect(vi.body).toContain('Alex Tran');
+      expect(en.title).not.toMatch(VIETNAMESE_DIACRITICS_RE);
+      expect(en.body).not.toMatch(VIETNAMESE_DIACRITICS_RE);
+      expect(en.body).toContain('Alex Tran');
+      expect(en.body).toContain(expectedEn);
+    },
+  );
 });

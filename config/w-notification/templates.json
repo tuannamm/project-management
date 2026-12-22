@@ -107,6 +107,20 @@
     "workflow.compensation_incomplete": {
       "title": "Chưa hoàn tác hết quy trình nghỉ việc",
       "body": "Không thể hoàn tác toàn bộ quy trình nghỉ việc của {{userName}}: {{unrevertedCount}} mục cần xử lý thủ công. Có {{withdrawnCount}} yêu cầu vẫn bị rút."
+    },
+    "user.status_drift_detected": {
+      "title": "Sai lệch trạng thái tài khoản",
+      "body": "Trạng thái tài khoản {{userLabel}} bị sai lệch: {{localStatus}}. Vui lòng kiểm tra thủ công.",
+      "select": {
+        "localStatus": {
+          "field": "data.localStatus",
+          "values": {
+            "active": "đã bị khóa trên Keycloak nhưng vẫn đang hoạt động cục bộ",
+            "disabled": "đang bật trên Keycloak nhưng đã bị khóa cục bộ",
+            "missing": "thiếu trạng thái cục bộ trong khi tài khoản tồn tại trên Keycloak"
+          }
+        }
+      }
     }
   },
   "en": {
@@ -232,6 +246,20 @@
     "workflow.compensation_incomplete": {
       "title": "Offboarding partially reversed",
       "body": "Offboarding of {{userName}} could not be fully reversed: {{unrevertedCount}} item(s) need manual handling. {{withdrawnCount}} request(s) remain withdrawn."
+    },
+    "user.status_drift_detected": {
+      "title": "Account status drift detected",
+      "body": "Account {{userLabel}} has a status mismatch: {{localStatus}}. Please review manually.",
+      "select": {
+        "localStatus": {
+          "field": "data.localStatus",
+          "values": {
+            "active": "disabled in Keycloak but active locally",
+            "disabled": "enabled in Keycloak but disabled locally",
+            "missing": "local status is missing while the account exists in Keycloak"
+          }
+        }
+      }
     }
   }
 }
